@@ -712,3 +712,25 @@ Windows Explorer 重启后 WorkerW 窗口被重建，但代码缓存的旧句柄
 
 ### 发布
 - dotnet publish 生成 72MB 自包含单文件 exe → publish/OrionDesk.UI.exe
+
+### 组件层级稳定性修复
+
+### Completed
+- 置顶：SetParent(NULL) + 仅 Win32 WS_EX_TOPMOST（不用 WPF Topmost）
+- 恢复：Hide → 清 Topmost → SetParent → Show → 压层 + 延迟二次校正
+- WorkerW 只接受顶层且无 DefView 的窗口；Progman 子 WorkerW 排除
+- 找不到 WorkerW 时回退 Progman（子窗口 HWND_TOP，图标之上）
+- SetParent 失败自动改挂 Progman（TrySetParent / WS_CHILD 重试）
+- 30 秒定时器在 KeepTopmost 时跳过；TopmostModeBroken 同步桌面球
+
+### Modified
+- BaseWidgetWindow.cs — SetTopmost/AttachToDesktopLayer/TrySetParent/FindDesktopWindows/EnsureDesktopLayer/PushToDesktopZOrder
+- DesktopBallWindow.xaml.cs — 订阅 TopmostModeBroken
+
+### Root Cause
+本机无顶层壁纸 WorkerW；曾误用 Progman 子 WorkerW 导致 SetParent 失败，组件停在顶层盖住应用；置顶恢复与 WPF Topmost 打架。
+
+### 验证
+- 正常状态组件在应用下面
+- 桌面球双击置顶/降回正常
+- Debug 出现 `回退 Progman` 或 `已挂载 parent=... progman=True`

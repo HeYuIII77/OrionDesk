@@ -1,5 +1,39 @@
 # Design Decisions
 
+## 2026-09-03 层级稳定性
+
+### Decision: 只接受顶层壁纸 WorkerW，找不到则挂 Progman
+
+**Reason**: 本机无顶层 WorkerW；Progman 的子 WorkerW 无法 SetParent，组件会停在顶层盖住应用
+
+**Impact**: IsWallpaperWorkerW 要求 GetParent==0 且无 SHELLDLL_DefView；回退 Progman 时子窗口用 HWND_TOP（图标之上、应用之下）
+
+**Status**: Active
+
+### Decision: 置顶只用 Win32 WS_EX_TOPMOST，不用 WPF Topmost 属性
+
+**Reason**: WPF Topmost 会在布局/激活时重新断言，与 SetParent 打架，导致降回桌面层失败
+
+**Impact**: SetTopmost(true) 先 SetParent(NULL) 再设 WS_EX_TOPMOST；false 时 ClearTopmostStyle + Hide/Show + 重新挂载
+
+**Status**: Active
+
+### Decision: SetParent 失败自动改挂 Progman
+
+**Reason**: 挂错或挂不上时顶层 fallback 仍会盖在应用上；Progman 是可靠兜底
+
+**Impact**: TrySetParent 失败 → 改 WS_CHILD 再试 → 仍失败则 SetParent(Progman)
+
+**Status**: Active
+
+### Decision: WorkerW 检查定时器尊重 KeepTopmost
+
+**Reason**: 置顶模式下组件已不在 WorkerW 上，定时器误判为异常并强制拉回
+
+**Impact**: KeepTopmost 时定时器直接 return；被强制拉回时触发 TopmostModeBroken 同步桌面球
+
+**Status**: Active
+
 ## 2026-08-06
 
 ### Decision: 使用 WorkerW 窗口技术实现桌面层级

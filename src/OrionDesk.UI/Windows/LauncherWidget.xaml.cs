@@ -525,6 +525,11 @@ namespace OrionDesk.UI.Windows
                     UseShellExecute = true
                 });
             }
+            catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+            {
+                // 用户取消了 UAC 提示，静默处理
+                Debug.WriteLine("[Launcher] 用户取消启动");
+            }
             catch (Exception ex)
             {
                 System.Windows.MessageBox.Show($"无法启动应用: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);

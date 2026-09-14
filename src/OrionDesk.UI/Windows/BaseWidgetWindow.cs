@@ -97,9 +97,13 @@ namespace OrionDesk.UI.Windows
         }
 
         private const int GWL_EXSTYLE = -20;
+        private const int GWL_STYLE = -16;
+        private const int WS_CHILD = 0x40000000;
+        private const int WS_POPUP = unchecked((int)0x80000000);
         private const int WS_EX_TOOLWINDOW = 0x00000080;
         private const int WS_EX_TRANSPARENT = 0x00000020;
         private const int WS_EX_NOACTIVATE = 0x08000000;
+        private const int WS_EX_TOPMOST = 0x00000008;
         private const uint WM_MOUSEACTIVATE = 0x0021;
         private const int MA_NOACTIVATE = 3;
         private const uint SWP_NOACTIVATE = 0x0010;
@@ -107,12 +111,28 @@ namespace OrionDesk.UI.Windows
         private const uint SWP_NOSIZE = 0x0001;
         private const uint SWP_SHOWWINDOW = 0x0040;
         private static readonly IntPtr HWND_BOTTOM = new IntPtr(1);
+        private static readonly IntPtr HWND_TOP = IntPtr.Zero;
+        private static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        private static readonly IntPtr HWND_NOTOPMOST = new IntPtr(-2);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
 
         private const uint WM_SPAWN_WORKERW = 0x052C;
         private const uint WM_DROPFILES = 0x0233;
         private const uint WM_WINDOWPOSCHANGING = 0x0046;
         private const int SW_SHOWNOACTIVATE = 4;
         private const int SW_RESTORE = 9;
+        private const int SW_HIDE = 0;
         private const uint GW_HWNDNEXT = 2;
         private const uint SWP_HIDEWINDOW = 0x0080;
 
@@ -193,6 +213,9 @@ namespace OrionDesk.UI.Windows
         // 桌面窗口句柄
         private IntPtr _workerWHandle = IntPtr.Zero;
         private IntPtr _desktopHandle = IntPtr.Zero;
+        // 挂载目标是否为 Progman（无 WorkerW 时的回退；HWND 顺序与 WorkerW 不同）
+        private bool _attachedToProgman = false;
+        private DateTime _lastWorkerWMissLog = DateTime.MinValue;
 
         // 防抖定时器
         private DispatcherTimer? _saveTimer;
@@ -206,9 +229,15 @@ namespace OrionDesk.UI.Windows
         // 应用退出标志（MainWindow 关闭前设置，允许组件关闭）
         internal static bool IsAppClosing { get; set; } = false;
 
-        // 置顶模式标志（桌面球切换为 true 时，WM_ACTIVATE 不推回底层）
-        internal bool KeepTopmost { get; set; } = false;
+        // 置顶模式标志（桌面球切换为 true 时，WM_ACTIVATE 不推回底层，定时器也不强制拉回）
+        internal bool KeepTopmost { get; private set; } = false;
         private System.Windows.Media.Brush? _originalBackground;
+
+        /// <summary>
+        /// 任意组件被强制拉回桌面层时触发（置顶状态被系统/定时器/Explorer 重启打断）。
+        /// 桌面球订阅此事件以同步 _widgetsOnTop，避免状态失步。
+        /// </summary>
+        internal static event Action? TopmostModeBroken;
 
         // 单个组件主动关闭标志
         private bool _requestingClose = false;
@@ -291,6 +320,9 @@ namespace OrionDesk.UI.Windows
             };
             _workerWCheckTimer.Tick += (s, e) =>
             {
+                // 置顶模式下不检查、不拉回桌面层（桌面球主动提升的状态）
+                if (KeepTopmost) return;
+
                 bool needRestore = false;
                 var hwnd = new WindowInteropHelper(this).Handle;
 
@@ -406,12 +438,11 @@ namespace OrionDesk.UI.Windows
                 return IntPtr.Zero;
             }
 
-            // 点击组件后立刻推回底层（置顶模式下跳过）
+            // 点击组件后立刻推回桌面层（置顶模式下跳过）
             if ((uint)msg == 0x0006 && !KeepTopmost) // WM_ACTIVATE
             {
                 var hwnd2 = new WindowInteropHelper(this).Handle;
-                SetWindowPos(hwnd2, HWND_BOTTOM, 0, 0, 0, 0,
-                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+                PushToDesktopZOrder(hwnd2);
             }
 
             // 拦截 Win+D "显示桌面"：检测窗口被隐藏时立即恢复
@@ -474,51 +505,25 @@ namespace OrionDesk.UI.Windows
         {
             try
             {
-                // 验证 WorkerW 句柄是否仍然有效（Explorer 重启后会失效）
-                if (_workerWHandle != IntPtr.Zero && !IsWindow(_workerWHandle))
+                bool wasKeepTopmost = KeepTopmost;
+                KeepTopmost = false;
+
+                var hwnd = new WindowInteropHelper(this).Handle;
+                if (hwnd == IntPtr.Zero)
                 {
-                    System.Diagnostics.Debug.WriteLine("[桌面层级] WorkerW 句柄已失效，重新查找");
-                    _workerWHandle = IntPtr.Zero;
+                    if (wasKeepTopmost) TopmostModeBroken?.Invoke();
+                    return;
                 }
 
-                // 找到桌面WorkerW窗口（首次或句柄失效时查找）
-                if (_workerWHandle == IntPtr.Zero)
-                {
-                    FindDesktopWindows();
-                }
+                AttachToDesktopLayer(hwnd);
 
-                if (_workerWHandle != IntPtr.Zero)
+                // 延迟多次校正：激活/布局/DWM 可能把窗口重新提到前面
+                Dispatcher.BeginInvoke(new Action(() => EnsureDesktopLayer()), System.Windows.Threading.DispatcherPriority.Background);
+                Dispatcher.BeginInvoke(new Action(() => EnsureDesktopLayer()), System.Windows.Threading.DispatcherPriority.ContextIdle);
+
+                if (wasKeepTopmost)
                 {
-                    var hwnd = new WindowInteropHelper(this).Handle;
-                    // 先记录当前 WPF 逻辑坐标（屏幕坐标，DIP）
-                    var targetLeft = Left;
-                    var targetTop = Top;
-                    // SetParent 会导致 Windows 自动调整位置
-                    SetParent(hwnd, _workerWHandle);
-                    Topmost = false;
-                    // 用 Win32 直接设定精确的屏幕像素坐标，防止 SetParent 导致偏移
-                    var source = PresentationSource.FromVisual(this);
-                    double dpiX = 1.0, dpiY = 1.0;
-                    if (source?.CompositionTarget != null)
-                    {
-                        dpiX = source.CompositionTarget.TransformToDevice.M11;
-                        dpiY = source.CompositionTarget.TransformToDevice.M22;
-                    }
-                    int pixelX = (int)(targetLeft * dpiX);
-                    int pixelY = (int)(targetTop * dpiY);
-                    SetWindowPos(hwnd, HWND_BOTTOM, pixelX, pixelY, 0, 0,
-                        SWP_NOACTIVATE | SWP_NOSIZE | SWP_SHOWWINDOW);
-                    // 同步 WPF 属性
-                    Left = targetLeft;
-                    Top = targetTop;
-                    System.Diagnostics.Debug.WriteLine($"[桌面层级] WorkerW 挂载 pos=({targetLeft},{targetTop}) px=({pixelX},{pixelY}) dpi=({dpiX},{dpiY})");
-                }
-                else
-                {
-                    // WorkerW未找到（显示器关闭/Explorer 挂起），保持默认层级
-                    // 等下一次定时器检查时会重新尝试挂载到 WorkerW
-                    Topmost = false;
-                    System.Diagnostics.Debug.WriteLine("[桌面层级] WorkerW未找到，保持默认层级，等待重试");
+                    TopmostModeBroken?.Invoke();
                 }
             }
             catch (Exception ex)
@@ -528,59 +533,292 @@ namespace OrionDesk.UI.Windows
         }
 
         /// <summary>
-        /// 查找桌面窗口（多层回退策略）
+        /// 把窗口挂到桌面层。从置顶恢复时先 Hide 再挂，强制 Windows 重建 z-order。
+        /// </summary>
+        private void AttachToDesktopLayer(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return;
+
+            // 1. 彻底清掉 Topmost（Win32 扩展样式 + 系统 z-order，不碰 WPF Topmost 属性）
+            ClearTopmostStyle(hwnd);
+
+            // 2. 从置顶恢复时，先隐藏再挂载，强制重建窗口 z-order 归属
+            bool needHideShow = GetParent(hwnd) == IntPtr.Zero;
+            if (needHideShow)
+            {
+                ShowWindow(hwnd, SW_HIDE);
+            }
+
+            // 3. 确保 WorkerW 有效
+            if (_workerWHandle == IntPtr.Zero || !IsWindow(_workerWHandle))
+            {
+                _workerWHandle = IntPtr.Zero;
+                FindDesktopWindows();
+            }
+            if (_workerWHandle == IntPtr.Zero)
+            {
+                System.Diagnostics.Debug.WriteLine("[桌面层级] WorkerW未找到");
+                if (needHideShow) ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                return;
+            }
+
+            GetWindowRect(hwnd, out var rect);
+            int pixelX = rect.Left;
+            int pixelY = rect.Top;
+
+            // 4. SetParent：先试当前目标，失败则试 WS_CHILD / Progman
+            if (!TrySetParent(hwnd, _workerWHandle))
+            {
+                var progman = FindWindow("Progman", "Program Manager");
+                if (progman != IntPtr.Zero && progman != _workerWHandle && TrySetParent(hwnd, progman))
+                {
+                    _workerWHandle = progman;
+                    _attachedToProgman = true;
+                    System.Diagnostics.Debug.WriteLine("[桌面层级] WorkerW SetParent 失败，已改挂 Progman");
+                }
+            }
+
+            if (GetParent(hwnd) == _workerWHandle && _workerWHandle != IntPtr.Zero)
+            {
+                ClearTopmostStyle(hwnd);
+                // WorkerW 壁纸层：压到底；Progman 回退：放到顶（图标之上），仍随 Progman 在应用之下
+                var insertAfter = _attachedToProgman ? HWND_TOP : HWND_BOTTOM;
+                SetWindowPos(hwnd, insertAfter, pixelX, pixelY, 0, 0,
+                    SWP_NOACTIVATE | SWP_NOSIZE | SWP_SHOWWINDOW);
+                SyncWpfPosition(hwnd, pixelX, pixelY);
+            }
+            else
+            {
+                // 最后手段：顶层窗口，插到桌面父窗口之后
+                ClearTopmostStyle(hwnd);
+                if (_workerWHandle != IntPtr.Zero)
+                {
+                    SetWindowPos(hwnd, _workerWHandle, pixelX, pixelY, 0, 0,
+                        SWP_NOACTIVATE | SWP_NOSIZE | SWP_SHOWWINDOW);
+                }
+                else
+                {
+                    SetWindowPos(hwnd, HWND_BOTTOM, pixelX, pixelY, 0, 0,
+                        SWP_NOACTIVATE | SWP_NOSIZE | SWP_SHOWWINDOW);
+                }
+                SyncWpfPosition(hwnd, pixelX, pixelY);
+                LogAttachFail($"SetParent 失败 parent={GetParent(hwnd)} target={_workerWHandle}");
+            }
+        }
+
+        /// <summary>
+        /// 尝试把 hwnd 挂到 parent；失败则改 WS_CHILD 再试。返回是否成功。
+        /// </summary>
+        private static bool TrySetParent(IntPtr hwnd, IntPtr parent)
+        {
+            if (parent == IntPtr.Zero) return false;
+
+            SetParent(hwnd, parent);
+            if (GetParent(hwnd) == parent) return true;
+
+            int style = GetWindowLong(hwnd, GWL_STYLE);
+            SetWindowLong(hwnd, GWL_STYLE, (style & ~WS_POPUP) | WS_CHILD);
+            SetParent(hwnd, parent);
+            if (GetParent(hwnd) == parent) return true;
+
+            SetWindowLong(hwnd, GWL_STYLE, style);
+            return false;
+        }
+
+        private void LogAttachFail(string msg)
+        {
+            var now = DateTime.UtcNow;
+            if ((now - _lastWorkerWMissLog).TotalSeconds < 5) return;
+            _lastWorkerWMissLog = now;
+            System.Diagnostics.Debug.WriteLine($"[桌面层级] {msg}");
+        }
+
+        private void SyncWpfPosition(IntPtr hwnd, int pixelX, int pixelY)
+        {
+            var source = PresentationSource.FromVisual(this);
+            double dpiX = 1.0, dpiY = 1.0;
+            if (source?.CompositionTarget != null)
+            {
+                dpiX = source.CompositionTarget.TransformToDevice.M11;
+                dpiY = source.CompositionTarget.TransformToDevice.M22;
+            }
+            if (dpiX > 0) Left = pixelX / dpiX;
+            if (dpiY > 0) Top = pixelY / dpiY;
+        }
+
+        /// <summary>
+        /// 确保当前仍在桌面层（延迟校正 / 定时器 / 激活 共用）
+        /// </summary>
+        private void EnsureDesktopLayer()
+        {
+            if (KeepTopmost || IsAppClosing) return;
+
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;
+
+            ClearTopmostStyle(hwnd);
+
+            if (_workerWHandle == IntPtr.Zero || !IsWindow(_workerWHandle))
+            {
+                _workerWHandle = IntPtr.Zero;
+                FindDesktopWindows();
+            }
+            if (_workerWHandle == IntPtr.Zero) return;
+
+            if (GetParent(hwnd) == _workerWHandle)
+            {
+                var insertAfter = _attachedToProgman ? HWND_TOP : HWND_BOTTOM;
+                SetWindowPos(hwnd, insertAfter, 0, 0, 0, 0,
+                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+                return;
+            }
+
+            // 父子关系断开，重新挂载
+            AttachToDesktopLayer(hwnd);
+        }
+
+        /// <summary>
+        /// 在 z-order 中把窗口压回桌面层（激活/点击后调用）
+        /// </summary>
+        private void PushToDesktopZOrder(IntPtr hwnd)
+        {
+            if (KeepTopmost || hwnd == IntPtr.Zero) return;
+
+            ClearTopmostStyle(hwnd);
+
+            if (_workerWHandle == IntPtr.Zero || !IsWindow(_workerWHandle)) return;
+
+            var insertAfter = _attachedToProgman ? HWND_TOP : HWND_BOTTOM;
+
+            if (GetParent(hwnd) == _workerWHandle)
+            {
+                SetWindowPos(hwnd, insertAfter, 0, 0, 0, 0,
+                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+                return;
+            }
+
+            // 顶层 fallback：插到桌面父窗口之后（其上方、应用之下）
+            SetWindowPos(hwnd, _workerWHandle, 0, 0, 0, 0,
+                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+        }
+
+        /// <summary>
+        /// 强制清除 WS_EX_TOPMOST
+        /// </summary>
+        private static void ClearTopmostStyle(IntPtr hwnd)
+        {
+            var ex = GetWindowLong(hwnd, GWL_EXSTYLE);
+            if ((ex & WS_EX_TOPMOST) != 0)
+            {
+                SetWindowLong(hwnd, GWL_EXSTYLE, ex & ~WS_EX_TOPMOST);
+            }
+            SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+
+        /// <summary>
+        /// 查找桌面挂载点。优先壁纸层 WorkerW；找不到则回退 Progman（在应用之下）。
         /// </summary>
         private void FindDesktopWindows()
         {
+            _workerWHandle = IntPtr.Zero;
+            _attachedToProgman = false;
+
             var progman = FindWindow("Progman", "Program Manager");
-            if (progman == IntPtr.Zero) return;
+            if (progman == IntPtr.Zero)
+            {
+                LogWorkerWMiss("Progman 未找到");
+                return;
+            }
 
-            // 发送消息让 Progman 创建 WorkerW 窗口（发送两次确保生效）
+            // 多组参数触发 WorkerW 创建（不同 Win10/11 版本行为不同）
             SendMessageTimeout(progman, WM_SPAWN_WORKERW, IntPtr.Zero, IntPtr.Zero, 0, 1000, out _);
+            SendMessageTimeout(progman, WM_SPAWN_WORKERW, (IntPtr)0xD, (IntPtr)0x1, 0, 1000, out _);
             SendMessageTimeout(progman, WM_SPAWN_WORKERW, IntPtr.Zero, IntPtr.Zero, 0, 1000, out _);
 
-            // 方法1：枚举窗口，找包含 SHELLDLL_DefView 的窗口，再找其后的 WorkerW
+            // 策略1：含 SHELLDLL_DefView 的窗口之后的 WorkerW（经典壁纸层）
+            IntPtr found = IntPtr.Zero;
             EnumWindows((hWnd, lParam) =>
             {
                 var shellWnd = FindWindowEx(hWnd, IntPtr.Zero, "SHELLDLL_DefView", null);
                 if (shellWnd != IntPtr.Zero)
                 {
                     var workerW = FindWindowEx(IntPtr.Zero, hWnd, "WorkerW", null);
-                    if (workerW != IntPtr.Zero)
+                    if (workerW != IntPtr.Zero && IsWallpaperWorkerW(workerW))
                     {
-                        _workerWHandle = workerW;
+                        found = workerW;
                         return false;
                     }
                 }
                 return true;
             }, IntPtr.Zero);
 
-            if (_workerWHandle != IntPtr.Zero) return;
-
-            // 方法2：从 Progman 的下一个兄弟窗口开始，逐个查找 WorkerW
-            var hwnd = GetWindow(progman, GW_HWNDNEXT);
-            while (hwnd != IntPtr.Zero)
+            if (found != IntPtr.Zero)
             {
-                var className = new System.Text.StringBuilder(256);
-                GetClassName(hwnd, className, className.Capacity);
-                if (className.ToString() == "WorkerW")
-                {
-                    _workerWHandle = hwnd;
-                    return;
-                }
-                hwnd = GetWindow(hwnd, GW_HWNDNEXT);
-            }
-
-            // 方法3：直接 FindWindow 查找任意 WorkerW
-            var workerWDirect = FindWindow("WorkerW", null);
-            if (workerWDirect != IntPtr.Zero)
-            {
-                _workerWHandle = workerWDirect;
+                _workerWHandle = found;
+                System.Diagnostics.Debug.WriteLine($"[桌面层级] WorkerW (DefView 兄弟)={found}");
                 return;
             }
 
-            // 方法4：回退到 Progman（至少能用）
+            // 策略2：枚举所有顶层 WorkerW，选「无 DefView」且面积最大的
+            IntPtr bestWorkerW = IntPtr.Zero;
+            long bestArea = 0;
+            EnumWindows((hWnd, lParam) =>
+            {
+                var cls = new System.Text.StringBuilder(256);
+                GetClassName(hWnd, cls, cls.Capacity);
+                if (cls.ToString() != "WorkerW" || !IsWallpaperWorkerW(hWnd))
+                    return true;
+
+                if (GetWindowRect(hWnd, out var r))
+                {
+                    long area = (long)(r.Right - r.Left) * (r.Bottom - r.Top);
+                    if (area > bestArea)
+                    {
+                        bestArea = area;
+                        bestWorkerW = hWnd;
+                    }
+                }
+                else if (bestWorkerW == IntPtr.Zero)
+                {
+                    bestWorkerW = hWnd;
+                }
+                return true;
+            }, IntPtr.Zero);
+
+            if (bestWorkerW != IntPtr.Zero)
+            {
+                _workerWHandle = bestWorkerW;
+                System.Diagnostics.Debug.WriteLine($"[桌面层级] WorkerW (顶层优选)={bestWorkerW} area={bestArea}");
+                return;
+            }
+
+            // 策略3：回退 Progman（顶层窗口，可 SetParent；子窗口随 Progman 在应用之下）
             _workerWHandle = progman;
+            _attachedToProgman = true;
+            System.Diagnostics.Debug.WriteLine($"[桌面层级] 回退 Progman={progman}");
+        }
+
+        /// <summary>
+        /// 壁纸层 WorkerW：顶层窗口、且不含 SHELLDLL_DefView。
+        /// Progman 的子 WorkerW 通常无法 SetParent，必须排除。
+        /// </summary>
+        private static bool IsWallpaperWorkerW(IntPtr workerW)
+        {
+            if (workerW == IntPtr.Zero || !IsWindow(workerW)) return false;
+            // 必须是顶层窗口
+            if (GetParent(workerW) != IntPtr.Zero) return false;
+            // 含 DefView 的是图标层
+            var defView = FindWindowEx(workerW, IntPtr.Zero, "SHELLDLL_DefView", null);
+            return defView == IntPtr.Zero;
+        }
+
+        private void LogWorkerWMiss(string reason)
+        {
+            var now = DateTime.UtcNow;
+            if ((now - _lastWorkerWMissLog).TotalSeconds < 10) return;
+            _lastWorkerWMissLog = now;
+            System.Diagnostics.Debug.WriteLine($"[桌面层级] {reason}");
         }
 
         #endregion
@@ -889,11 +1127,27 @@ namespace OrionDesk.UI.Windows
         /// </summary>
         public void SetTopmost(bool topmost)
         {
-            KeepTopmost = topmost;
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;
+
             if (topmost)
             {
-                Topmost = true;
-                // 置顶时背景改为不透明（保留原色，只改 alpha）
+                // 1. 从 WorkerW 解绑，恢复为顶层窗口
+                GetWindowRect(hwnd, out var rect);
+                SetParent(hwnd, IntPtr.Zero);
+
+                // 2. 设为 Topmost —— 只用 Win32，不设置 WPF Topmost 属性
+                //    （WPF Topmost 会在布局/激活时重新断言，和 SetParent 打架）
+                KeepTopmost = true;
+                if (Topmost) Topmost = false;
+                var ex = GetWindowLong(hwnd, GWL_EXSTYLE);
+                SetWindowLong(hwnd, GWL_EXSTYLE, ex | WS_EX_TOPMOST);
+                SetWindowPos(hwnd, HWND_TOPMOST, rect.Left, rect.Top, 0, 0,
+                    SWP_NOACTIVATE | SWP_NOSIZE | SWP_SHOWWINDOW);
+
+                SyncWpfPosition(hwnd, rect.Left, rect.Top);
+
+                // 3. 置顶时背景改为不透明（保留原色，只改 alpha）
                 if (Content is System.Windows.Controls.Border border)
                 {
                     _originalBackground = border.Background;
@@ -907,9 +1161,14 @@ namespace OrionDesk.UI.Windows
             }
             else
             {
+                KeepTopmost = false;
+                ClearTopmostStyle(hwnd);
+
                 // 恢复原始背景
                 if (Content is System.Windows.Controls.Border border && _originalBackground != null)
                     border.Background = _originalBackground;
+
+                // Hide → SetParent(WorkerW) → Show，强制重建 z-order
                 SetDesktopLevel();
             }
         }

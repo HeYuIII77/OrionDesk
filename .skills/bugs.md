@@ -1,5 +1,26 @@
 # Bug Tracker
 
+## Bug: 组件层级（盖在应用上 / 置顶降不下来）（已修复）
+
+**Status**: Resolved — 顶层 WorkerW 发现 + Progman 回退 + SetParent 失败自动改挂
+**Reproduction**:
+1. 组件偶发盖在部分应用上面
+2. 双击桌面球置顶后再双击降回：背景变半透明，但仍在应用上面
+3. Debug 日志大量 `未找到合适的 WorkerW` 或 `SetParent 失败`
+**Impact**: 桌面层 / 置顶切换完全不可用
+**Root Cause**:
+1. 本机无可用顶层壁纸 WorkerW；曾找到 Progman 的**子** WorkerW，对它 SetParent 必失败
+2. SetParent 失败后组件仍是顶层窗口，停在应用 z-order 前部
+3. 置顶时未从 WorkerW 解绑，30 秒检查定时器又强制拉回，状态失步
+4. 恢复路径依赖 WPF Topmost，与 SetParent 打架
+**修复**:
+1. `IsWallpaperWorkerW`：只接受**顶层**且无 SHELLDLL_DefView 的 WorkerW
+2. 找不到则回退 **Progman**（顶层可 SetParent，子窗口随 Progman 在应用之下）；Progman 子窗口用 HWND_TOP（图标之上）
+3. `TrySetParent`：失败改 WS_CHILD；再失败自动改挂 Progman
+4. 置顶：`SetParent(NULL)` + 仅 Win32 `WS_EX_TOPMOST`（不用 WPF Topmost）
+5. 恢复：Hide → 清 Topmost → SetParent → Show → 压层；延迟二次校正
+6. 30 秒定时器在 `KeepTopmost` 时跳过；`TopmostModeBroken` 同步桌面球
+
 ## Bug: 组件窗口无法从外部拖入文件（已修复）
 
 **Status**: Resolved — 恢复 WM_DROPFILES 直接注册方式

@@ -56,7 +56,14 @@ namespace OrionDesk.UI.Windows
 
             // 失去焦点时自动退出置顶模式
             System.Windows.Application.Current.Deactivated += OnAppDeactivated;
-            Closed += (s, e) => System.Windows.Application.Current.Deactivated -= OnAppDeactivated;
+            Closed += (s, e) =>
+            {
+                System.Windows.Application.Current.Deactivated -= OnAppDeactivated;
+                BaseWidgetWindow.TopmostModeBroken -= OnTopmostModeBroken;
+            };
+
+            // 置顶状态被系统打断时同步桌面球标志
+            BaseWidgetWindow.TopmostModeBroken += OnTopmostModeBroken;
         }
 
         private void OnAppDeactivated(object? sender, EventArgs e)
@@ -66,6 +73,12 @@ namespace OrionDesk.UI.Windows
                 _widgetsOnTop = false;
                 _toggleTopmost?.Invoke(false);
             }
+        }
+
+        private void OnTopmostModeBroken()
+        {
+            // 组件已被强制拉回桌面层，只需重置本地标志，避免再次 toggle 时反相
+            _widgetsOnTop = false;
         }
 
         #endregion

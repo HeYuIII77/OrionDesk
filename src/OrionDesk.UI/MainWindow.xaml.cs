@@ -402,8 +402,12 @@ namespace OrionDesk.UI
             _desktopBallWindow.Closed += (s, e) =>
             {
                 _desktopBallWindow = null;
-                _widgetManager.Settings.ShowDesktopBall = false;
-                _widgetManager.Save();
+                // 应用退出/关机时不改 ShowDesktopBall，避免覆盖持久化状态导致下次启动丢失
+                if (!_isClosingAll)
+                {
+                    _widgetManager.Settings.ShowDesktopBall = false;
+                    _widgetManager.Save();
+                }
             };
             _desktopBallWindow.Show();
 
