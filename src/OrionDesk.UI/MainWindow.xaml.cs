@@ -67,7 +67,7 @@ namespace OrionDesk.UI
                         widget.RequestClose();
 
                     // 关闭桌面球
-                    _desktopBallWindow?.Close();
+                    _desktopBallWindow?.RequestClose();
 
                     if (_trayIcon != null)
                     {

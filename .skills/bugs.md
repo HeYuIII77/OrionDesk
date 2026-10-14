@@ -1,5 +1,20 @@
 # Bug Tracker
 
+## Bug: UAC 取消启动弹出错误框（已修复）
+
+**Status**: Resolved — Win32Exception 1223 静默
+**Reproduction**: 启动器/CMD 启动器点击启动需管理员的应用，UAC 点「否」
+**Impact**: 弹出「无法启动应用/启动失败」
+**Resolution**: catch Win32Exception when NativeErrorCode==1223，仅 Debug 日志；快捷工具原有逻辑对齐
+
+## Bug: 桌面球重启后消失（已修复）
+
+**Status**: Resolved — 退出时不覆盖 ShowDesktopBall
+**Reproduction**: 显示桌面球 → 托盘退出 → 再启动，球不恢复，需手动添加
+**Impact**: 持久化不完整
+**Root Cause**: Closing 先 Save(ShowDesktopBall=true)，随后 Close() 桌面球，Closed 事件又 Save(false)
+**Resolution**: Closed 仅在 `!_isClosingAll` 时写 false；应用退出/关机不改标志
+
 ## Bug: 组件层级（盖在应用上 / 置顶降不下来）（已修复）
 
 **Status**: Resolved — 顶层 WorkerW 发现 + Progman 回退 + SetParent 失败自动改挂

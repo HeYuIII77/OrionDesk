@@ -734,3 +734,32 @@ Windows Explorer 重启后 WorkerW 窗口被重建，但代码缓存的旧句柄
 - 正常状态组件在应用下面
 - 桌面球双击置顶/降回正常
 - Debug 出现 `回退 Progman` 或 `已挂载 parent=... progman=True`
+
+## 2026-09-14
+
+### Completed
+- 组件层级修复用户实测通过（组件在应用下；桌面球置顶/降回正常）
+- 启动器 / CMD 启动器：UAC 点「否」静默（Win32Exception 1223），不再弹错误框
+- 桌面球持久化：退出/关机时不再写 ShowDesktopBall=false，修复重启后桌面球丢失
+- 发布自包含单文件到 publish/OrionDesk.UI.exe
+
+### Modified
+- LauncherWidget.xaml.cs — LaunchItem 捕获 1223 静默
+- CmdLauncherWidget.xaml.cs — LaunchButton_Click 同样处理
+- MainWindow.xaml.cs — DesktopBall Closed 仅在非 _isClosingAll 时清 ShowDesktopBall
+
+### Root Cause（桌面球丢失）
+退出时 Closing 先 Save(true)，随后 Close() 桌面球触发 Closed 再 Save(false)，覆盖配置。
+
+## 2026-10-14
+
+### Completed
+- 文件夹映射搜索性能修复（同事反馈"一搜索就卡"）：根因是递归全树扫描跑在 UI 线程 + 每按键触发
+- 搜索改为按钮触发 + 后台线程扫描 + CancellationToken 取消 + EnumerateFiles 流式 + 上限 200 条
+- 搜索中提示：转圈圆环（3/4 弧线 + RotateTransform）+ "已找到 N 条" 实时计数
+- 关闭组件时 OnClosed 取消进行中的搜索
+- 发布到 publish\OrionDesk.UI.exe
+
+### Modified
+- FolderWidget.xaml — 搜索行加 🔍/✕ 按钮 + 搜索中状态面板（圆环 + 计数）
+- FolderWidget.xaml.cs — 搜索区重写：Task.Run + CancellationTokenSource + Progress<int> + StartBusy/StopBusy

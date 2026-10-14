@@ -1,54 +1,32 @@
 # Current Development Context
 
-**Last updated**: 2026-09-03
+**Last updated**: 2026-10-14
 
 ## Currently Working On
 
-- 桌面悬浮球功能完善
+- 文件夹映射搜索性能修复（已发布）
 
 ## Current Module
 
-- DesktopBallWindow（桌面悬浮球）
-- BaseWidgetWindow（组件层级控制）
+- FolderWidget（搜索交互 / 后台线程扫描）
 
 ## Completed This Session
 
-### CMD 启动器增强
-- ✅ 支持多条命令（每行一条，回车分隔，用 `&&` 连接执行）
-- ✅ 命令输入框改为多行（AcceptsReturn + TextWrapping）
-- ✅ 设置窗口增加示例提示
-- ✅ 移除图标下方命令文字显示
-
-### 桌面悬浮球
-- ✅ DesktopBallWindow 独立 Topmost 窗口（不继承 BaseWidgetWindow）
-- ✅ 单击拖动 + 双击切换组件层级（置顶/桌面层）
-- ✅ 边缘吸附（留40%在外面）
-- ✅ 悬停效果（缩放1.15x + 透明度 + 边框变色）
-- ✅ 位置持久化（AppSettings DesktopBallX/Y）
-- ✅ 启动时自动恢复桌面球
-- ✅ 置顶时组件背景变不透明（只改 alpha，保留原色）
-- ✅ 置顶时 WM_ACTIVATE 不推回底层（KeepTopmost 标志）
-- ✅ 点击其他应用自动退出置顶模式（Application.Deactivated）
-
-### 组件层级控制
-- ✅ BaseWidgetWindow 新增 SetTopmost(bool) 公开方法
-- ✅ KeepTopmost 标志控制 WM_ACTIVATE 行为
-- ✅ _originalBackground 保存/恢复原始背景画刷
-
-### 移除的功能
-- ✅ 删除 ShowDesktopWidget（被桌面球替代）
-- ✅ 删除文档中心组件（DocWidget，之前已移除）
-
-### 其他
-- ✅ 修复 MainWindow 启动时白色窗口闪现（添加 Hide()）
-- ✅ README 更新（新增桌面球、CMD 多命令、移除文档中心）
-- ✅ 发布到 publish 目录
+### 文件夹映射搜索修复
+- ✅ 搜索改为按钮触发（🔍 搜索 + ✕ 清空），回车也能搜
+- ✅ 后台线程扫描 `Task.Run` + `CancellationToken`（新搜索/清空自动取消旧扫描）
+- ✅ `GetFiles()` → `EnumerateFiles` 流式遍历；结果上限 200 条 + 截断提示
+- ✅ 搜索中转圈圆环（3/4 弧线 + `RotateTransform` 动画）+ 实时"已找到 N 条"计数
+- ✅ `OnClosed` 关闭时取消搜索
+- ✅ 发布到 publish\OrionDesk.UI.exe（72MB）
 
 ## Not Yet Complete
 
 - P1 续：右键菜单结构统一
 - P2：视觉统一
-- P3：代码清理
+- P3：代码清理（Class1.cs 等）
+- 长时间运行稳定性验证（24h+）
+- 桌面球多显示器验证
 
 ## Blockers
 
@@ -56,5 +34,5 @@
 
 ## Next Steps
 
-- 验证桌面球在多显示器环境下的行为
-- 继续 P1/P2/P3 优化
+- 按 todo 继续 P1/P2/P3
+- 可选：多显示器下再验一次桌面球与层级

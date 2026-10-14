@@ -1,5 +1,39 @@
 # Design Decisions
 
+## 2026-10-14
+
+### Decision: 文件夹映射搜索改为按钮触发（非实时）
+
+**Reason**: 实时搜索每次按键全树递归 + UI 线程同步 → 大目录卡死；按钮触发可控制扫描时机、配合后台线程彻底解耦 UI
+
+**Impact**: 搜索 UX 从打字即搜改为 🔍 按钮/回车触发 + ✕ 清空恢复
+
+**Status**: Active
+
+### Decision: 搜索用不确定型转圈圆环，不做百分比进度条
+
+**Reason**: 递归扫描无法预知总文件数，真实百分比做不了；圆环 + "已找到 N 条"计数是标准替代方案
+
+**Status**: Active
+
+## 2026-09-14
+
+### Decision: UAC 取消（1223）静默处理
+
+**Reason**: 用户主动取消提升不应视为启动失败
+
+**Impact**: LauncherWidget / CmdLauncherWidget / QuickToolsWidget 统一不弹错误框
+
+**Status**: Active
+
+### Decision: 桌面球 ShowDesktopBall 仅在用户手动关闭时清 false
+
+**Reason**: 应用退出时 Closed 会二次 Save(false) 覆盖正确配置，导致重启丢失
+
+**Impact**: MainWindow 中 DesktopBall Closed 依赖 _isClosingAll 判断
+
+**Status**: Active
+
 ## 2026-09-03 层级稳定性
 
 ### Decision: 只接受顶层壁纸 WorkerW，找不到则挂 Progman

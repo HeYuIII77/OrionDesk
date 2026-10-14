@@ -1,8 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using OrionDesk.BLL.Models;
 using OrionDesk.BLL.Services;
 
@@ -208,15 +213,72 @@ namespace OrionDesk.UI.Windows
             }
         }
 
+        /// <summary>
+        /// 关闭时取消进行中的搜索
+        /// </summary>
+        protected override void OnClosed(EventArgs e)
+        {
+            CancelSearch();
+            base.OnClosed(e);
+        }
+
         #region 搜索
+
+        /// <summary>
+        /// 最多返回条数，防止结果过多时 UI 卡顿
+        /// </summary>
+        private const int MaxSearchResults = 200;
+
+        private CancellationTokenSource? _searchCts;
 
         private void SearchBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
         {
-            var query = SearchBox.Text.Trim();
-            SearchPlaceholder.Visibility = string.IsNullOrEmpty(query)
+            SearchPlaceholder.Visibility = string.IsNullOrEmpty(SearchBox.Text)
                 ? Visibility.Visible
                 : Visibility.Collapsed;
 
+            // 清空文本时恢复目录树
+            if (string.IsNullOrEmpty(SearchBox.Text))
+            {
+                CancelSearch();
+                StopBusy();
+                _isSearching = false;
+                LoadTree();
+            }
+        }
+
+        /// <summary>
+        /// 回车触发搜索
+        /// </summary>
+        private void SearchBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key == System.Windows.Input.Key.Enter)
+            {
+                _ = StartSearchAsync();
+                e.Handled = true;
+            }
+        }
+
+        private void SearchButton_Click(object sender, RoutedEventArgs e) => _ = StartSearchAsync();
+
+        /// <summary>
+        /// 清空搜索框并恢复目录树
+        /// </summary>
+        private void ClearButton_Click(object sender, RoutedEventArgs e)
+        {
+            SearchBox.Text = "";
+            CancelSearch();
+            StopBusy();
+            _isSearching = false;
+            LoadTree();
+        }
+
+        /// <summary>
+        /// 后台线程搜索，避免大目录卡死 UI
+        /// </summary>
+        private async Task StartSearchAsync()
+        {
+            var query = SearchBox.Text.Trim();
             if (string.IsNullOrEmpty(query))
             {
                 _isSearching = false;
@@ -224,58 +286,129 @@ namespace OrionDesk.UI.Windows
                 return;
             }
 
-            _isSearching = true;
-            FolderTree.Items.Clear();
-
             if (string.IsNullOrEmpty(_folderPath) || !Directory.Exists(_folderPath))
                 return;
 
+            CancelSearch(); // 取消上一次未完成的搜索
+            _searchCts = new CancellationTokenSource();
+            var token = _searchCts.Token;
+            var rootPath = _folderPath;
+
+            _isSearching = true;
+            FolderTree.Items.Clear();
+            StartBusy();
+
             try
             {
-                SearchDirectory(new DirectoryInfo(_folderPath), query, "");
+                // Progress 会自动回到 UI 线程更新计数
+                var progress = new Progress<int>(n => SearchStatusText.Text = $"已找到 {n} 条");
+
+                var results = await Task.Run(() =>
+                {
+                    var list = new List<(string Display, string FullPath)>();
+                    SearchDirectory(new DirectoryInfo(rootPath), query, "", list, token, progress);
+                    return list;
+                }, token);
+
+                // 搜索期间又发起了新搜索，丢弃旧结果
+                if (token.IsCancellationRequested) return;
+
+                // 扫描完一次性挂载，避免逐条刷新 UI
+                foreach (var (display, fullPath) in results)
+                {
+                    FolderTree.Items.Add(new TreeViewItem
+                    {
+                        Header = display,
+                        Tag = fullPath,
+                        Foreground = System.Windows.Media.Brushes.White
+                    });
+                }
+
+                if (results.Count >= MaxSearchResults)
+                {
+                    FolderTree.Items.Add(new TreeViewItem
+                    {
+                        Header = $"… 结果过多，仅显示前 {MaxSearchResults} 条",
+                        Foreground = System.Windows.Media.Brushes.Gray
+                    });
+                }
             }
-            catch (Exception ex)
+            catch (OperationCanceledException) { }
+            finally
             {
-                Debug.WriteLine($"搜索失败: {ex.Message}");
+                // 被新搜索接管时转圈状态由新搜索维护，这里不能停
+                if (!token.IsCancellationRequested) StopBusy();
             }
         }
 
         /// <summary>
-        /// 递归搜索目录，匹配文件名
+        /// 显示搜索中状态并启动转圈动画
         /// </summary>
-        private void SearchDirectory(DirectoryInfo dir, string query, string relativePath)
+        private void StartBusy()
         {
+            SearchStatusText.Text = "搜索中…";
+            SearchBusyPanel.Visibility = Visibility.Visible;
+            SearchButton.Visibility = Visibility.Collapsed;
+            SpinnerRotate.BeginAnimation(RotateTransform.AngleProperty,
+                new DoubleAnimation(0, 360, TimeSpan.FromSeconds(1)) { RepeatBehavior = RepeatBehavior.Forever });
+        }
+
+        /// <summary>
+        /// 停止转圈并恢复搜索按钮
+        /// </summary>
+        private void StopBusy()
+        {
+            SearchBusyPanel.Visibility = Visibility.Collapsed;
+            SearchButton.Visibility = Visibility.Visible;
+            SpinnerRotate.BeginAnimation(RotateTransform.AngleProperty, null);
+        }
+
+        /// <summary>
+        /// 停止上一次搜索
+        /// </summary>
+        private void CancelSearch()
+        {
+            _searchCts?.Cancel();
+            _searchCts = null;
+        }
+
+        /// <summary>
+        /// 递归搜索目录，匹配文件名（后台线程执行，到上限或取消即停止）
+        /// </summary>
+        private void SearchDirectory(DirectoryInfo dir, string query, string relativePath,
+            List<(string Display, string FullPath)> results, CancellationToken token, IProgress<int>? progress)
+        {
+            if (token.IsCancellationRequested || results.Count >= MaxSearchResults)
+                return;
+
             try
             {
-                // 搜索文件
-                foreach (var file in dir.GetFiles())
+                // 搜索文件（EnumerateFiles 流式遍历，不一次性读入数组）
+                foreach (var file in dir.EnumerateFiles())
                 {
+                    if (token.IsCancellationRequested || results.Count >= MaxSearchResults)
+                        return;
+
                     if (file.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
                     {
                         var display = string.IsNullOrEmpty(relativePath)
                             ? $"📄 {file.Name}"
                             : $"📄 {file.Name}    ({relativePath})";
-                        var node = new TreeViewItem
-                        {
-                            Header = display,
-                            Tag = file.FullName,
-                            Foreground = System.Windows.Media.Brushes.White
-                        };
-                        FolderTree.Items.Add(node);
+                        results.Add((display, file.FullName));
+                        progress?.Report(results.Count);
                     }
                 }
 
                 // 递归子目录
-                foreach (var subDir in dir.GetDirectories())
+                foreach (var subDir in dir.EnumerateDirectories())
                 {
-                    try
-                    {
-                        var subRelative = string.IsNullOrEmpty(relativePath)
-                            ? subDir.Name
-                            : $"{relativePath}/{subDir.Name}";
-                        SearchDirectory(subDir, query, subRelative);
-                    }
-                    catch { }
+                    if (token.IsCancellationRequested || results.Count >= MaxSearchResults)
+                        return;
+
+                    var subRelative = string.IsNullOrEmpty(relativePath)
+                        ? subDir.Name
+                        : $"{relativePath}/{subDir.Name}";
+                    SearchDirectory(subDir, query, subRelative, results, token, progress);
                 }
             }
             catch { }

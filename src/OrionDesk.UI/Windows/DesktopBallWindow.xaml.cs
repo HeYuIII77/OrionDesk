@@ -19,6 +19,7 @@ namespace OrionDesk.UI.Windows
         private System.Windows.Point _dragStart;
         private bool _hasMoved;
         private bool _widgetsOnTop;
+        private bool _requestingClose;
         private readonly Action<bool>? _toggleTopmost;
         private readonly Action<double, double>? _onPositionChanged;
 
@@ -236,7 +237,27 @@ namespace OrionDesk.UI.Windows
 
         #region 关闭
 
-        private void Close_Click(object sender, RoutedEventArgs e) => Close();
+        /// <summary>
+        /// 程序主动关闭（右键菜单 / 应用退出）
+        /// </summary>
+        public void RequestClose()
+        {
+            _requestingClose = true;
+            Close();
+        }
+
+        protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+        {
+            // 拦截 Alt+F4，仅允许右键菜单或应用退出关闭
+            if (!BaseWidgetWindow.IsAppClosing && !_requestingClose)
+            {
+                e.Cancel = true;
+                return;
+            }
+            base.OnClosing(e);
+        }
+
+        private void Close_Click(object sender, RoutedEventArgs e) => RequestClose();
 
         #endregion
     }
