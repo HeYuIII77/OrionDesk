@@ -58,6 +58,8 @@ namespace OrionDesk.UI
                     // 非用户主动退出（系统关机等），隐藏窗口
                     e.Cancel = true;
                     Hide();
+                    // 关闭被取消：复位批量关闭标记，否则之后手动关闭组件不再从配置删除
+                    _isClosingAll = false;
                 }
                 else
                 {
@@ -353,6 +355,30 @@ namespace OrionDesk.UI
         }
 
         /// <summary>
+        /// 删除所有组件（清空配置，之后由用户从托盘重新添加、手动摆放）
+        /// </summary>
+        public void DeleteAllWidgets()
+        {
+            // 关闭期间不落盘，最后统一清空并保存一次
+            _widgetManager.IsRestoring = true;
+            _isClosingAll = true;
+            try
+            {
+                foreach (var widget in _activeWidgets.ToList())
+                    widget.RequestClose();
+            }
+            finally
+            {
+                _isClosingAll = false;
+                _widgetManager.IsRestoring = false;
+            }
+
+            _widgetManager.Settings.Widgets.Clear();
+            _widgetManager.Save();
+            ShowTrayMessage("已删除所有组件，可从托盘重新添加");
+        }
+
+        /// <summary>
         /// 显示所有组件
         /// </summary>
         private void ShowAllWidgets()
@@ -457,7 +483,8 @@ namespace OrionDesk.UI
             var settingsWindow = new SettingsWindow(
                 _widgetManager.Settings.Weather,
                 _weatherService,
-                _widgetManager.Settings.GitSyncRefreshMinutes);
+                _widgetManager.Settings.GitSyncRefreshMinutes,
+                DeleteAllWidgets);
             settingsWindow.Owner = null;
             settingsWindow.ShowDialog();
 

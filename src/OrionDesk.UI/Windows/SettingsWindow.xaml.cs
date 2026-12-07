@@ -36,7 +36,10 @@ namespace OrionDesk.UI.Windows
         /// </summary>
         public int GitSyncRefreshMinutes { get; private set; }
 
-        public SettingsWindow(WeatherSettings weatherSettings, WeatherService weatherService, int gitSyncRefreshMinutes = 10)
+        // 释放（删除）所有组件的回调（由 MainWindow 提供）
+        private readonly Action? _onReleaseAllWidgets;
+
+        public SettingsWindow(WeatherSettings weatherSettings, WeatherService weatherService, int gitSyncRefreshMinutes = 10, Action? onReleaseAllWidgets = null)
         {
             InitializeComponent();
             WindowTheme.ApplyDarkTitleBar(this);
@@ -45,6 +48,7 @@ namespace OrionDesk.UI.Windows
             _weatherSettings = weatherSettings;
             _weatherService = weatherService;
             GitSyncRefreshMinutes = gitSyncRefreshMinutes;
+            _onReleaseAllWidgets = onReleaseAllWidgets;
 
             _origApiKey = _weatherSettings.ApiKey;
             _origApiHost = _weatherSettings.ApiHost;
@@ -235,6 +239,21 @@ namespace OrionDesk.UI.Windows
         {
             // 直接关闭；Closing 中未保存则回滚即时修改
             Close();
+        }
+
+        /// <summary>
+        /// 释放所有组件：删除全部组件及配置，之后由用户手动重新添加摆放
+        /// </summary>
+        private void ReleaseAllWidgets_Click(object sender, RoutedEventArgs e)
+        {
+            if (_onReleaseAllWidgets == null) return;
+
+            if (DarkMessageBox.Show(
+                    "将删除全部组件及其配置（含位置、内容）。\n删除后可从托盘「添加组件」重新手动添加摆放。\n\n确定删除？",
+                    "释放所有组件", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return;
+
+            _onReleaseAllWidgets();
         }
     }
 }

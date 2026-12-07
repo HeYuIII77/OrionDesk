@@ -20,7 +20,7 @@ namespace OrionDesk.UI.Windows
         #region Win32 API
 
         [DllImport("user32.dll", SetLastError = true)]
-        private static extern IntPtr FindWindow(string? lpClassName, string lpWindowName);
+        private static extern IntPtr FindWindow(string? lpClassName, string? lpWindowName);
 
         [DllImport("user32.dll", SetLastError = true)]
         private static extern IntPtr FindWindowEx(IntPtr parentHandle, IntPtr childAfter, string? className, string? windowTitle);
@@ -30,6 +30,16 @@ namespace OrionDesk.UI.Windows
 
         [DllImport("user32.dll")]
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+        [DllImport("user32.dll")]
+        private static extern int MapWindowPoints(IntPtr hWndFrom, IntPtr hWndTo, ref POINT lpPoints, uint cPoints);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct POINT
+        {
+            public int X;
+            public int Y;
+        }
 
         [DllImport("user32.dll")]
         private static extern int SendMessageTimeout(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam, uint fuFlags, uint uTimeout, out IntPtr lpdwResult);
@@ -573,7 +583,7 @@ namespace OrionDesk.UI.Windows
             // 4. SetParent：先试当前目标，失败则试 WS_CHILD / Progman
             if (!TrySetParent(hwnd, _workerWHandle))
             {
-                var progman = FindWindow("Progman", "Program Manager");
+                var progman = FindWindow("Progman", null);
                 if (progman != IntPtr.Zero && progman != _workerWHandle && TrySetParent(hwnd, progman))
                 {
                     _workerWHandle = progman;
@@ -582,14 +592,19 @@ namespace OrionDesk.UI.Windows
                 }
             }
 
+            // SetParent 后窗口变为父窗口的子窗口，SetWindowPos 的坐标是父窗口客户区坐标。
+            // 必须把屏幕坐标换算过去，否则父窗口原点不在 (0,0) 时所有组件都会整体偏移
+            var pt = new POINT { X = pixelX, Y = pixelY };
+            MapWindowPoints(IntPtr.Zero, _workerWHandle, ref pt, 1);
+
             if (GetParent(hwnd) == _workerWHandle && _workerWHandle != IntPtr.Zero)
             {
                 ClearTopmostStyle(hwnd);
                 // WorkerW 壁纸层：压到底；Progman 回退：放到顶（图标之上），仍随 Progman 在应用之下
                 var insertAfter = _attachedToProgman ? HWND_TOP : HWND_BOTTOM;
-                SetWindowPos(hwnd, insertAfter, pixelX, pixelY, 0, 0,
+                SetWindowPos(hwnd, insertAfter, pt.X, pt.Y, 0, 0,
                     SWP_NOACTIVATE | SWP_NOSIZE | SWP_SHOWWINDOW);
-                SyncWpfPosition(hwnd, pixelX, pixelY);
+                SyncWpfPosition(hwnd, pt.X, pt.Y);
             }
             else
             {
@@ -597,15 +612,15 @@ namespace OrionDesk.UI.Windows
                 ClearTopmostStyle(hwnd);
                 if (_workerWHandle != IntPtr.Zero)
                 {
-                    SetWindowPos(hwnd, _workerWHandle, pixelX, pixelY, 0, 0,
+                    SetWindowPos(hwnd, _workerWHandle, pt.X, pt.Y, 0, 0,
                         SWP_NOACTIVATE | SWP_NOSIZE | SWP_SHOWWINDOW);
                 }
                 else
                 {
-                    SetWindowPos(hwnd, HWND_BOTTOM, pixelX, pixelY, 0, 0,
+                    SetWindowPos(hwnd, HWND_BOTTOM, pt.X, pt.Y, 0, 0,
                         SWP_NOACTIVATE | SWP_NOSIZE | SWP_SHOWWINDOW);
                 }
-                SyncWpfPosition(hwnd, pixelX, pixelY);
+                SyncWpfPosition(hwnd, pt.X, pt.Y);
                 LogAttachFail($"SetParent 失败 parent={GetParent(hwnd)} target={_workerWHandle}");
             }
         }
@@ -723,84 +738,128 @@ namespace OrionDesk.UI.Windows
         /// <summary>
         /// 查找桌面挂载点。优先壁纸层 WorkerW；找不到则回退 Progman（在应用之下）。
         /// </summary>
+        // 桌面挂载点全局缓存：所有组件共用同一个 WorkerW，只解析一次；
+        // 避免每个组件各自发送 0x052C（每次都会堆积一个陈旧 WorkerW）导致挂载目标漂移
+        private static IntPtr _sharedWorkerW = IntPtr.Zero;
+        private static bool _sharedAttachedToProgman = false;
+        private static readonly object _resolveLock = new object();
+
         private void FindDesktopWindows()
         {
-            _workerWHandle = IntPtr.Zero;
-            _attachedToProgman = false;
-
-            var progman = FindWindow("Progman", "Program Manager");
-            if (progman == IntPtr.Zero)
+            lock (_resolveLock)
             {
-                LogWorkerWMiss("Progman 未找到");
-                return;
+                // 已有有效缓存则直接复用
+                if (_sharedWorkerW != IntPtr.Zero && IsWindow(_sharedWorkerW))
+                {
+                    _workerWHandle = _sharedWorkerW;
+                    _attachedToProgman = _sharedAttachedToProgman;
+                    return;
+                }
+
+                _sharedWorkerW = IntPtr.Zero;
+                _sharedAttachedToProgman = false;
+                _workerWHandle = IntPtr.Zero;
+                _attachedToProgman = false;
+
+                // 只按类名匹配，非英文系统 Progman 标题不是 "Program Manager"
+                var progman = FindWindow("Progman", null);
+                if (progman == IntPtr.Zero)
+                {
+                    LogWorkerWMiss("Progman 未找到");
+                    return;
+                }
+
+                // 触发 WorkerW 创建（不同 Win10/11 版本参数不同）。
+                // 每组参数最多发一次、找到即停，避免反复触发堆积陈旧 WorkerW
+                foreach (var (wParam, lParam) in new[] { (IntPtr.Zero, IntPtr.Zero), ((IntPtr)0xD, (IntPtr)0x1) })
+                {
+                    SendMessageTimeout(progman, WM_SPAWN_WORKERW, wParam, lParam, 0, 1000, out _);
+                    if (TryResolveWallpaperWorkerW(progman, out var spawned))
+                    {
+                        _sharedWorkerW = spawned;
+                        _workerWHandle = spawned;
+                        System.Diagnostics.Debug.WriteLine($"[桌面层级] WorkerW (DefView 兄弟)={spawned}");
+                        return;
+                    }
+                }
+
+                // 策略2：枚举所有顶层 WorkerW，选「无 DefView」且面积最大的
+                IntPtr bestWorkerW = IntPtr.Zero;
+                long bestArea = 0;
+                EnumWindows((hWnd, lParam) =>
+                {
+                    var cls = new System.Text.StringBuilder(256);
+                    GetClassName(hWnd, cls, cls.Capacity);
+                    if (cls.ToString() != "WorkerW" || !IsWallpaperWorkerW(hWnd))
+                        return true;
+
+                    if (GetWindowRect(hWnd, out var r))
+                    {
+                        long area = (long)(r.Right - r.Left) * (r.Bottom - r.Top);
+                        if (area > bestArea)
+                        {
+                            bestArea = area;
+                            bestWorkerW = hWnd;
+                        }
+                    }
+                    else if (bestWorkerW == IntPtr.Zero)
+                    {
+                        bestWorkerW = hWnd;
+                    }
+                    return true;
+                }, IntPtr.Zero);
+
+                if (bestWorkerW != IntPtr.Zero)
+                {
+                    _sharedWorkerW = bestWorkerW;
+                    _workerWHandle = bestWorkerW;
+                    System.Diagnostics.Debug.WriteLine($"[桌面层级] WorkerW (顶层优选)={bestWorkerW} area={bestArea}");
+                    return;
+                }
+
+                // 策略3：回退 Progman（顶层窗口，可 SetParent；子窗口随 Progman 在应用之下）
+                _sharedWorkerW = progman;
+                _sharedAttachedToProgman = true;
+                _workerWHandle = progman;
+                _attachedToProgman = true;
+                System.Diagnostics.Debug.WriteLine($"[桌面层级] 回退 Progman={progman}");
             }
+        }
 
-            // 多组参数触发 WorkerW 创建（不同 Win10/11 版本行为不同）
-            SendMessageTimeout(progman, WM_SPAWN_WORKERW, IntPtr.Zero, IntPtr.Zero, 0, 1000, out _);
-            SendMessageTimeout(progman, WM_SPAWN_WORKERW, (IntPtr)0xD, (IntPtr)0x1, 0, 1000, out _);
-            SendMessageTimeout(progman, WM_SPAWN_WORKERW, IntPtr.Zero, IntPtr.Zero, 0, 1000, out _);
+        /// <summary>
+        /// 解析壁纸层 WorkerW：桌面图标视图所在窗口之后的顶层 WorkerW。
+        /// 锚点必须是 Progman 或 WorkerW——资源管理器文件夹窗口同样含
+        /// SHELLDLL_DefView，若按“任意含 DefView 的窗口”锚定，会挂到错误的层
+        /// （表现为组件错位或藏在壁纸后面）。
+        /// </summary>
+        private static bool TryResolveWallpaperWorkerW(IntPtr progman, out IntPtr workerW)
+        {
+            workerW = IntPtr.Zero;
 
-            // 策略1：含 SHELLDLL_DefView 的窗口之后的 WorkerW（经典壁纸层）
-            IntPtr found = IntPtr.Zero;
+            var found = IntPtr.Zero;
             EnumWindows((hWnd, lParam) =>
             {
                 var shellWnd = FindWindowEx(hWnd, IntPtr.Zero, "SHELLDLL_DefView", null);
-                if (shellWnd != IntPtr.Zero)
-                {
-                    var workerW = FindWindowEx(IntPtr.Zero, hWnd, "WorkerW", null);
-                    if (workerW != IntPtr.Zero && IsWallpaperWorkerW(workerW))
-                    {
-                        found = workerW;
-                        return false;
-                    }
-                }
-                return true;
-            }, IntPtr.Zero);
-
-            if (found != IntPtr.Zero)
-            {
-                _workerWHandle = found;
-                System.Diagnostics.Debug.WriteLine($"[桌面层级] WorkerW (DefView 兄弟)={found}");
-                return;
-            }
-
-            // 策略2：枚举所有顶层 WorkerW，选「无 DefView」且面积最大的
-            IntPtr bestWorkerW = IntPtr.Zero;
-            long bestArea = 0;
-            EnumWindows((hWnd, lParam) =>
-            {
-                var cls = new System.Text.StringBuilder(256);
-                GetClassName(hWnd, cls, cls.Capacity);
-                if (cls.ToString() != "WorkerW" || !IsWallpaperWorkerW(hWnd))
+                if (shellWnd == IntPtr.Zero)
                     return true;
 
-                if (GetWindowRect(hWnd, out var r))
+                var cls = new System.Text.StringBuilder(256);
+                GetClassName(hWnd, cls, cls.Capacity);
+                var className = cls.ToString();
+                if (className != "Progman" && className != "WorkerW")
+                    return true; // 排除资源管理器文件夹窗口等
+
+                var w = FindWindowEx(IntPtr.Zero, hWnd, "WorkerW", null);
+                if (w != IntPtr.Zero && IsWallpaperWorkerW(w))
                 {
-                    long area = (long)(r.Right - r.Left) * (r.Bottom - r.Top);
-                    if (area > bestArea)
-                    {
-                        bestArea = area;
-                        bestWorkerW = hWnd;
-                    }
-                }
-                else if (bestWorkerW == IntPtr.Zero)
-                {
-                    bestWorkerW = hWnd;
+                    found = w;
+                    return false;
                 }
                 return true;
             }, IntPtr.Zero);
 
-            if (bestWorkerW != IntPtr.Zero)
-            {
-                _workerWHandle = bestWorkerW;
-                System.Diagnostics.Debug.WriteLine($"[桌面层级] WorkerW (顶层优选)={bestWorkerW} area={bestArea}");
-                return;
-            }
-
-            // 策略3：回退 Progman（顶层窗口，可 SetParent；子窗口随 Progman 在应用之下）
-            _workerWHandle = progman;
-            _attachedToProgman = true;
-            System.Diagnostics.Debug.WriteLine($"[桌面层级] 回退 Progman={progman}");
+            workerW = found;
+            return found != IntPtr.Zero;
         }
 
         /// <summary>
