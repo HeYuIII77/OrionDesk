@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using OrionDesk.BLL.Models;
+using OrionDesk.UI.Theme;
 using Orientation = System.Windows.Controls.Orientation;
 using TextBlock = System.Windows.Controls.TextBlock;
 using Button = System.Windows.Controls.Button;
@@ -35,6 +36,7 @@ namespace OrionDesk.UI.Windows
         public EventListWindow(DateTime date, List<CalendarEvent> events)
         {
             InitializeComponent();
+            WindowTheme.ApplyDarkTitleBar(this);
             Topmost = true;
             _date = date;
             _events = events;
@@ -134,7 +136,7 @@ namespace OrionDesk.UI.Windows
                 };
                 deleteBtn.Click += (s, e) =>
                 {
-                    var result = System.Windows.MessageBox.Show(
+                    var result = DarkMessageBox.Show(
                         $"确定删除 \"{evt.Title}\"？",
                         "删除事项", MessageBoxButton.YesNo, MessageBoxImage.Question);
                     if (result == MessageBoxResult.Yes)

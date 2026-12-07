@@ -1,4 +1,4 @@
-<local:BaseWidgetWindow x:Class="OrionDesk.UI.Windows.LauncherWidget"
+﻿<local:BaseWidgetWindow x:Class="OrionDesk.UI.Windows.LauncherWidget"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -79,7 +79,7 @@
         <Style x:Key="TitleTextBoxStyle" TargetType="TextBox">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="White"/>
-            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="CaretBrush" Value="White"/>
@@ -123,7 +123,7 @@
 
                 <!-- 标题（可编辑） -->
                 <TextBlock x:Name="TitleText" Text="启动器"
-                           Foreground="White" FontFamily="Segoe UI" FontSize="12"
+                           Foreground="White" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="12"
                            HorizontalAlignment="Center" VerticalAlignment="Center"
                            Cursor="Hand" MouseLeftButtonDown="TitleText_MouseLeftButtonDown"/>
                 <TextBox x:Name="TitleTextBox" Text="启动器"
@@ -136,7 +136,7 @@
 
             <!-- 提示文本 -->
             <TextBlock x:Name="HintText" Text="拖拽应用到此处" Grid.Row="1"
-                       Foreground="#55FFFFFF" FontSize="11" FontFamily="Segoe UI"
+                       Foreground="#FF5D626E" FontSize="11" FontFamily="Segoe UI, Microsoft YaHei UI"
                        HorizontalAlignment="Center" Margin="0,0,0,4"/>
 
             <!-- 应用内容区域（可滚动） -->

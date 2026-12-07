@@ -1,4 +1,5 @@
 using System.Windows;
+using OrionDesk.UI.Theme;
 
 namespace OrionDesk.UI.Windows
 {
@@ -12,6 +13,7 @@ namespace OrionDesk.UI.Windows
         public InputDialog(string title, string prompt, string defaultValue = "")
         {
             InitializeComponent();
+            WindowTheme.ApplyDarkTitleBar(this);
             Topmost = true;
             TitleText.Text = title;
             PromptText.Text = prompt;

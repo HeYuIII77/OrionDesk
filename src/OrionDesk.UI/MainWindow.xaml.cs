@@ -153,8 +153,12 @@ namespace OrionDesk.UI
                 Text = "OrionDesk - 桌面小组件"
             };
 
-            // 创建右键菜单
-            var contextMenu = new ContextMenuStrip();
+            // 创建右键菜单（暗色渲染）
+            var contextMenu = new ContextMenuStrip
+            {
+                Renderer = new Theme.DarkToolStripRenderer(),
+                ShowImageMargin = false
+            };
 
             // 添加组件子菜单
             var addMenu = new ToolStripMenuItem("添加组件");
@@ -337,6 +341,15 @@ namespace OrionDesk.UI
                     System.Diagnostics.Debug.WriteLine($"[恢复] {config.Type} 失败: {ex.Message}");
                 }
             }
+
+            // 恢复上次的显示/隐藏状态
+            if (!_widgetManager.Settings.ShowAllWidgets)
+            {
+                foreach (var widget in _activeWidgets)
+                {
+                    widget.SetVisible(false);
+                }
+            }
         }
 
         /// <summary>
@@ -447,6 +460,10 @@ namespace OrionDesk.UI
                 _widgetManager.Settings.GitSyncRefreshMinutes);
             settingsWindow.Owner = null;
             settingsWindow.ShowDialog();
+
+            // 取消/直接关闭时不落盘、不刷新
+            if (!settingsWindow.IsSaved)
+                return;
 
             // 保存配置
             try

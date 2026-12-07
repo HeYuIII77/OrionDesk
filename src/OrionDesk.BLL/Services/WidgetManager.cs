@@ -31,18 +31,7 @@ namespace OrionDesk.BLL.Services
         {
             if (IsRestoring) return;
             _settings.LastSaved = DateTime.Now;
-            var count = _settings.Widgets.Count;
             _repo.Save(DataPath.ConfigFile, _settings);
-            // 写日志到文件
-            try
-            {
-                var logFile = System.IO.Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "OrionDesk", "startup.log");
-                System.IO.File.AppendAllText(logFile,
-                    $"{DateTime.Now:HH:mm:ss.fff} [Save] 组件数={count}\n");
-            }
-            catch { }
         }
 
         public WidgetConfig AddWidget(string type, double x, double y, double width = 200, double height = 100)

@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using OrionDesk.BLL.Models;
 using OrionDesk.BLL.Services;
+using OrionDesk.UI.Theme;
 
 namespace OrionDesk.UI.Windows
 {
@@ -15,6 +16,15 @@ namespace OrionDesk.UI.Windows
         private readonly WeatherSettings _weatherSettings;
         private readonly WeatherService _weatherService;
         private List<CityInfo> _searchResults = new();
+
+        // 打开窗口时的原始值，取消/直接关闭时回滚（城市选择等是即时修改）
+        private readonly string _origApiKey;
+        private readonly string _origApiHost;
+        private readonly int _origRefreshMinutes;
+        private readonly string _origCityId;
+        private readonly string _origCityName;
+        private readonly double _origCityLat;
+        private readonly double _origCityLon;
 
         /// <summary>
         /// 是否已保存
@@ -29,11 +39,20 @@ namespace OrionDesk.UI.Windows
         public SettingsWindow(WeatherSettings weatherSettings, WeatherService weatherService, int gitSyncRefreshMinutes = 10)
         {
             InitializeComponent();
+            WindowTheme.ApplyDarkTitleBar(this);
             Topmost = true;
 
             _weatherSettings = weatherSettings;
             _weatherService = weatherService;
             GitSyncRefreshMinutes = gitSyncRefreshMinutes;
+
+            _origApiKey = _weatherSettings.ApiKey;
+            _origApiHost = _weatherSettings.ApiHost;
+            _origRefreshMinutes = _weatherSettings.RefreshMinutes;
+            _origCityId = _weatherSettings.CityId;
+            _origCityName = _weatherSettings.CityName;
+            _origCityLat = _weatherSettings.CityLat;
+            _origCityLon = _weatherSettings.CityLon;
 
             // 加载当前设置
             ApiKeyBox.Text = _weatherSettings.ApiKey;
@@ -51,8 +70,11 @@ namespace OrionDesk.UI.Windows
                     CitySearchButton_Click(s!, e);
             };
 
-            // 窗口关闭时自动保存
-            Closing += (s, e) => ApplySettings();
+            // 未点保存而关闭（取消/X）时回滚即时修改，取消不再等于保存
+            Closing += (s, e) =>
+            {
+                if (!IsSaved) RestoreOriginal();
+            };
         }
 
         /// <summary>
@@ -167,25 +189,41 @@ namespace OrionDesk.UI.Windows
         }
 
         /// <summary>
+        /// 回滚打开窗口以来的即时修改（城市选择/清除等）
+        /// </summary>
+        private void RestoreOriginal()
+        {
+            _weatherSettings.ApiKey = _origApiKey;
+            _weatherSettings.ApiHost = _origApiHost;
+            _weatherSettings.RefreshMinutes = _origRefreshMinutes;
+            _weatherSettings.CityId = _origCityId;
+            _weatherSettings.CityName = _origCityName;
+            _weatherSettings.CityLat = _origCityLat;
+            _weatherSettings.CityLon = _origCityLon;
+        }
+
+        /// <summary>
         /// 保存按钮
         /// </summary>
         private void SaveButton_Click(object sender, RoutedEventArgs e)
         {
             if (!int.TryParse(RefreshBox.Text, out var minutes) || minutes < 10)
             {
-                System.Windows.MessageBox.Show("天气刷新频率不能小于 10 分钟", "提示",
+                DarkMessageBox.Show("天气刷新频率不能小于 10 分钟", "提示",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 RefreshBox.Focus();
                 return;
             }
             if (!int.TryParse(GitRefreshBox.Text, out var gitMinutes) || gitMinutes < 5)
             {
-                System.Windows.MessageBox.Show("Git 刷新频率不能小于 5 分钟", "提示",
+                DarkMessageBox.Show("Git 刷新频率不能小于 5 分钟", "提示",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 GitRefreshBox.Focus();
                 return;
             }
 
+            // 先应用再关窗（设置 DialogResult 会同步触发 Closing）
+            ApplySettings();
             DialogResult = true;
             Close();
         }
@@ -195,7 +233,7 @@ namespace OrionDesk.UI.Windows
         /// </summary>
         private void CancelButton_Click(object sender, RoutedEventArgs e)
         {
-            // 关闭窗口，Closing 事件会自动保存
+            // 直接关闭；Closing 中未保存则回滚即时修改
             Close();
         }
     }

@@ -10,6 +10,17 @@ namespace OrionDesk.BLL.Services
     {
         private const int DefaultTimeoutMs = 15000; // 命令超时 15 秒
 
+        // git 可用性（进程内检查一次即可，避免每个仓库都拉起一次 git --version）
+        private static bool? _gitAvailable;
+
+        // 每个仓库的上次 fetch 时间：网络 fetch 很贵，30 分钟内不重复
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTime> _lastFetchUtc
+            = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly TimeSpan FetchThrottle = TimeSpan.FromMinutes(30);
+
+        // 并发检查仓库数上限（避免一次拉起太多 git 进程）
+        private static readonly SemaphoreSlim _checkConcurrency = new(3);
+
         /// <summary>
         /// 扫描指定目录，返回所有子目录（标记是否为 git 仓库）
         /// </summary>
@@ -93,9 +104,12 @@ namespace OrionDesk.BLL.Services
                     return status;
                 }
 
-                // 检查 git 是否可用
-                var gitVersion = await RunGitAsync(repoPath, "--version");
-                if (gitVersion == null)
+                // 检查 git 是否可用（结果缓存，不再逐仓库执行 --version）
+                if (_gitAvailable == null)
+                {
+                    _gitAvailable = await RunGitAsync(repoPath, "--version") != null;
+                }
+                if (_gitAvailable != true)
                 {
                     status.Error = "未检测到Git";
                     return status;
@@ -106,7 +120,7 @@ namespace OrionDesk.BLL.Services
                 if (string.IsNullOrWhiteSpace(branch))
                 {
                     // 可能是 detached HEAD 或空仓库
-                    var commitCount = await RunGitAsync(repoPath, "rev-list --count HEAD 2>nul");
+                    var commitCount = await RunGitAsync(repoPath, "rev-list --count HEAD");
                     if (commitCount == "0" || string.IsNullOrWhiteSpace(commitCount))
                     {
                         status.Branch = "(空仓库)";
@@ -144,7 +158,7 @@ namespace OrionDesk.BLL.Services
                 }
 
                 // 检查是否有远程跟踪分支
-                var upstream = await RunGitAsync(repoPath, "rev-parse --abbrev-ref @{u} 2>nul");
+                var upstream = await RunGitAsync(repoPath, "rev-parse --abbrev-ref @{u}");
                 if (string.IsNullOrWhiteSpace(upstream))
                 {
                     status.HasRemote = false;
@@ -154,8 +168,23 @@ namespace OrionDesk.BLL.Services
 
                 status.HasRemote = true;
 
-                // fetch 远程更新
-                await RunGitAsync(repoPath, "fetch --all --prune --quiet", timeoutMs: 20000);
+                // fetch 远程更新（30 分钟节流；本地配置含可执行项时跳过，防止恶意仓库借 git 触发任意命令执行）
+                // 注意：安全闸只在真正 fetch 前才需要，纯本地查询不付出这笔开销
+                var repoKey = Path.GetFullPath(repoPath);
+                var now = DateTime.UtcNow;
+                if (!_lastFetchUtc.TryGetValue(repoKey, out var lastFetch) || now - lastFetch > FetchThrottle)
+                {
+                    var unsafeEntry = await FindUnsafeLocalConfigAsync(repoPath);
+                    if (unsafeEntry != null)
+                    {
+                        status.Warning = $"已跳过fetch（本地配置不安全: {unsafeEntry}）";
+                    }
+                    else
+                    {
+                        await RunGitAsync(repoPath, "fetch --all --prune --quiet", timeoutMs: 20000);
+                        _lastFetchUtc[repoKey] = now;
+                    }
+                }
 
                 // 获取 ahead/behind 计数
                 var countResult = await RunGitAsync(repoPath, "rev-list --left-right --count HEAD...@{u}");
@@ -325,37 +354,40 @@ namespace OrionDesk.BLL.Services
 
         /// <summary>
         /// 批量检查多个仓库（自动识别 Git/SVN）
+        /// 有限并发执行（保持结果顺序稳定），避免一次拉起太多 git 进程
         /// </summary>
         public async Task<List<GitRepoStatus>> CheckAllAsync(List<DiscoveredDir> dirs)
         {
-            var results = new List<GitRepoStatus>();
+            var results = new GitRepoStatus[dirs.Count];
 
-            // 串行检查，避免并发网络请求过多
-            foreach (var dir in dirs)
+            var tasks = dirs.Select(async (dir, i) =>
             {
+                await _checkConcurrency.WaitAsync();
                 try
                 {
-                    GitRepoStatus status;
-                    if (dir.VcsType == VcsType.Svn)
-                        status = await CheckSvnRepoAsync(dir.Path);
-                    else
-                        status = await CheckRepoAsync(dir.Path);
-                    results.Add(status);
+                    results[i] = dir.VcsType == VcsType.Svn
+                        ? await CheckSvnRepoAsync(dir.Path)
+                        : await CheckRepoAsync(dir.Path);
                 }
                 catch (Exception ex)
                 {
-                    results.Add(new GitRepoStatus
+                    results[i] = new GitRepoStatus
                     {
                         RepoPath = dir.Path,
                         RepoName = dir.Name,
                         VcsType = dir.VcsType,
                         Status = GitSyncStatus.Error,
                         Error = ex.Message
-                    });
+                    };
                 }
-            }
+                finally
+                {
+                    _checkConcurrency.Release();
+                }
+            });
 
-            return results;
+            await Task.WhenAll(tasks);
+            return results.ToList()!;
         }
 
         /// <summary>
@@ -373,6 +405,50 @@ namespace OrionDesk.BLL.Services
         }
 
         #region 辅助方法
+
+        /// <summary>
+        /// 危险的仓库本地配置键（值非空时 git 可借此执行任意命令）。
+        /// fetch 前若本地配置链（含 include/includeIf）中出现这些键则跳过网络操作。
+        /// </summary>
+        private static readonly string[] UnsafeGitConfigKeys =
+        {
+            "core.sshcommand",
+            "core.fsmonitor",
+            "core.askpass",
+            "credential.helper",
+            "uploadpack.packobjectshook",
+        };
+
+        /// <summary>
+        /// 检查仓库本地配置链是否含可执行配置项或 ext::/fd:: 远程地址。
+        /// 命中时返回该配置项描述；命令执行失败时也返回描述（宁可跳过 fetch 也不放过可疑仓库）。
+        /// </summary>
+        private static async Task<string?> FindUnsafeLocalConfigAsync(string repoPath)
+        {
+            // --includes 展开 include/includeIf，与 git 实际生效的本地配置链一致，且不含 global/system
+            var lines = await RunGitAsync(repoPath, "config --local --includes --list");
+            if (lines == null)
+                return "无法校验本地配置";
+
+            foreach (var line in lines.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var eq = line.IndexOf('=');
+                if (eq <= 0) continue;
+                var key = line[..eq].Trim().ToLowerInvariant();
+                var value = line[(eq + 1)..].Trim();
+                if (value.Length == 0) continue; // 空值即禁用，无害
+
+                if (UnsafeGitConfigKeys.Contains(key))
+                    return key;
+
+                if ((key.EndsWith(".url") || key.EndsWith(".pushurl")) &&
+                    (value.StartsWith("ext::", StringComparison.OrdinalIgnoreCase) ||
+                     value.StartsWith("fd::", StringComparison.OrdinalIgnoreCase)))
+                    return $"{key}={value}";
+            }
+
+            return null;
+        }
 
         /// <summary>
         /// 检查路径是否是 git 仓库（包含 .git 目录或文件）
@@ -439,7 +515,8 @@ namespace OrionDesk.BLL.Services
                 var psi = new ProcessStartInfo
                 {
                     FileName = "git",
-                    Arguments = arguments,
+                    // 全局加固：禁用 fsmonitor 钩子与 ext/fd 传输，防止仓库本地配置借 git 执行任意代码
+                    Arguments = $"-c core.fsmonitor= -c protocol.ext.allow=never -c protocol.fd.allow=never {arguments}",
                     WorkingDirectory = workingDir,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
@@ -565,22 +642,31 @@ namespace OrionDesk.BLL.Services
         public string LastCommitTime { get; set; } = "";
         /// <summary>错误信息</summary>
         public string Error { get; set; } = "";
+        /// <summary>非致命警告（如 fetch 被安全策略跳过）</summary>
+        public string Warning { get; set; } = "";
 
         /// <summary>
         /// 状态的显示文字
         /// </summary>
-        public string StatusText => (Status, VcsType) switch
+        public string StatusText
         {
-            (GitSyncStatus.Synced, _) => "✅ 已同步",
-            (GitSyncStatus.Ahead, VcsType.Svn) => $"⬆ {Ahead} 本地修改",
-            (GitSyncStatus.Ahead, _) => $"⬆ {Ahead} 待推",
-            (GitSyncStatus.Behind, _) => $"⬇ {Behind} 待拉",
-            (GitSyncStatus.Diverged, VcsType.Svn) => $"⚠ 有修改+有更新",
-            (GitSyncStatus.Diverged, _) => $"⚠ 分歧 ({Ahead}推/{Behind}拉)",
-            (GitSyncStatus.NoRemote, _) => "🔗 无远程",
-            (GitSyncStatus.Error, _) => $"❌ {Error}",
-            _ => "❓ 未知"
-        };
+            get
+            {
+                var text = (Status, VcsType) switch
+                {
+                    (GitSyncStatus.Synced, _) => "✅ 已同步",
+                    (GitSyncStatus.Ahead, VcsType.Svn) => $"⬆ {Ahead} 本地修改",
+                    (GitSyncStatus.Ahead, _) => $"⬆ {Ahead} 待推",
+                    (GitSyncStatus.Behind, _) => $"⬇ {Behind} 待拉",
+                    (GitSyncStatus.Diverged, VcsType.Svn) => $"⚠ 有修改+有更新",
+                    (GitSyncStatus.Diverged, _) => $"⚠ 分歧 ({Ahead}推/{Behind}拉)",
+                    (GitSyncStatus.NoRemote, _) => "🔗 无远程",
+                    (GitSyncStatus.Error, _) => $"❌ {Error}",
+                    _ => "❓ 未知"
+                };
+                return string.IsNullOrEmpty(Warning) ? text : $"{text} · {Warning}";
+            }
+        }
     }
 
     /// <summary>

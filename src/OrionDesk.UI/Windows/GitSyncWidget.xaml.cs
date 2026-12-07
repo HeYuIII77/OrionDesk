@@ -38,7 +38,7 @@ namespace OrionDesk.UI.Windows
             // 初始化定时器
             _refreshTimer = new DispatcherTimer
             {
-                Interval = TimeSpan.FromMinutes(_settings.RefreshMinutes)
+                Interval = TimeSpan.FromMinutes(Math.Max(1, _settings.RefreshMinutes))
             };
             _refreshTimer.Tick += (s, e) => RefreshAll();
 

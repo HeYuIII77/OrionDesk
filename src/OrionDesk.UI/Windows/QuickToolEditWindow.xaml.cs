@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Windows;
 using OrionDesk.BLL.Models;
 using OrionDesk.UI.Controls;
+using OrionDesk.UI.Theme;
 
 using OpenFileDialog = Microsoft.Win32.OpenFileDialog;
 
@@ -26,6 +27,7 @@ namespace OrionDesk.UI.Windows
         public QuickToolEditWindow()
         {
             InitializeComponent();
+            WindowTheme.ApplyDarkTitleBar(this);
             Topmost = true;
             InitTypeCombo();
             DialogTitle.Text = "添加快捷工具";
@@ -147,14 +149,14 @@ namespace OrionDesk.UI.Windows
             // 验证
             if (string.IsNullOrWhiteSpace(NameBox.Text))
             {
-                System.Windows.MessageBox.Show("请输入名称", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                DarkMessageBox.Show("请输入名称", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
                 NameBox.Focus();
                 return;
             }
 
             if (string.IsNullOrWhiteSpace(PathBox.Text))
             {
-                System.Windows.MessageBox.Show("请输入路径", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                DarkMessageBox.Show("请输入路径", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
                 PathBox.Focus();
                 return;
             }

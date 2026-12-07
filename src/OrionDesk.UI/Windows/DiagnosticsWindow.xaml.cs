@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using OrionDesk.BLL.Services;
+using OrionDesk.UI.Theme;
 
 using Media = System.Windows.Media;
 
@@ -19,6 +20,7 @@ namespace OrionDesk.UI.Windows
         public DiagnosticsWindow(DiagnosticsService diagnostics)
         {
             InitializeComponent();
+            WindowTheme.ApplyDarkTitleBar(this);
             Topmost = true;
             _diagnostics = diagnostics;
 
@@ -171,7 +173,7 @@ namespace OrionDesk.UI.Windows
             }
             catch (Exception ex)
             {
-                System.Windows.MessageBox.Show($"无法打开日志目录:\n{logDir}\n\n{ex.Message}",
+                DarkMessageBox.Show($"无法打开日志目录:\n{logDir}\n\n{ex.Message}",
                     "错误", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }

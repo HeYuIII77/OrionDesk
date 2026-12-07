@@ -229,6 +229,11 @@ namespace OrionDesk.UI.Windows
         /// </summary>
         private const int MaxSearchResults = 200;
 
+        /// <summary>
+        /// 搜索递归深度上限（配合已访问集合防止 junction/符号链接成环导致栈溢出）
+        /// </summary>
+        private const int MaxSearchDepth = 32;
+
         private CancellationTokenSource? _searchCts;
 
         private void SearchBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e)
@@ -306,7 +311,8 @@ namespace OrionDesk.UI.Windows
                 var results = await Task.Run(() =>
                 {
                     var list = new List<(string Display, string FullPath)>();
-                    SearchDirectory(new DirectoryInfo(rootPath), query, "", list, token, progress);
+                    SearchDirectory(new DirectoryInfo(rootPath), query, "", list, token, progress,
+                        depth: 0, visited: new HashSet<string>(StringComparer.OrdinalIgnoreCase));
                     return list;
                 }, token);
 
@@ -376,9 +382,18 @@ namespace OrionDesk.UI.Windows
         /// 递归搜索目录，匹配文件名（后台线程执行，到上限或取消即停止）
         /// </summary>
         private void SearchDirectory(DirectoryInfo dir, string query, string relativePath,
-            List<(string Display, string FullPath)> results, CancellationToken token, IProgress<int>? progress)
+            List<(string Display, string FullPath)> results, CancellationToken token, IProgress<int>? progress,
+            int depth, HashSet<string> visited)
         {
             if (token.IsCancellationRequested || results.Count >= MaxSearchResults)
+                return;
+            if (depth > MaxSearchDepth)
+                return;
+
+            // junction/符号链接成环保护：按解析后的真实路径去重
+            var identity = dir.FullName;
+            try { identity = dir.ResolveLinkTarget(true)?.FullName ?? dir.FullName; } catch { }
+            if (!visited.Add(identity.TrimEnd('\\')))
                 return;
 
             try
@@ -408,7 +423,7 @@ namespace OrionDesk.UI.Windows
                     var subRelative = string.IsNullOrEmpty(relativePath)
                         ? subDir.Name
                         : $"{relativePath}/{subDir.Name}";
-                    SearchDirectory(subDir, query, subRelative, results, token, progress);
+                    SearchDirectory(subDir, query, subRelative, results, token, progress, depth + 1, visited);
                 }
             }
             catch { }

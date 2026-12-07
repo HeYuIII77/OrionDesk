@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using OrionDesk.BLL.Models;
 using OrionDesk.BLL.Services;
+using OrionDesk.UI.Theme;
 
 namespace OrionDesk.UI.Windows
 {
@@ -162,7 +163,7 @@ namespace OrionDesk.UI.Windows
 
         private void Delete_Click(object sender, RoutedEventArgs e)
         {
-            if (System.Windows.MessageBox.Show("确定要删除这个便签吗？", "确认",
+            if (DarkMessageBox.Show("确定要删除这个便签吗？", "确认",
                 MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
             {
                 RequestClose();
@@ -190,7 +191,12 @@ namespace OrionDesk.UI.Windows
 
         protected override void OnClosed(EventArgs e)
         {
-            _saveTimer?.Stop();
+            // 冲刷防抖中的保存，避免关闭前 500ms 内的输入丢失
+            if (_saveTimer.IsEnabled)
+            {
+                _saveTimer.Stop();
+                SaveContent();
+            }
             base.OnClosed(e);
         }
     }

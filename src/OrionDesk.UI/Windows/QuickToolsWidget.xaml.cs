@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Windows;
 using OrionDesk.BLL.Models;
 using OrionDesk.BLL.Services;
+using OrionDesk.UI.Theme;
 
 using Button = System.Windows.Controls.Button;
 using ContextMenu = System.Windows.Controls.ContextMenu;
@@ -269,7 +270,7 @@ namespace OrionDesk.UI.Windows
             catch (Exception ex)
             {
                 Debug.WriteLine($"[QuickTools] 启动失败: {ex.Message}");
-                System.Windows.MessageBox.Show($"启动失败: {item.Name}\n{ex.Message}",
+                DarkMessageBox.Show($"启动失败: {item.Name}\n{ex.Message}",
                     "快捷工具", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
@@ -316,7 +317,7 @@ namespace OrionDesk.UI.Windows
         /// </summary>
         private void DeleteTool(QuickToolItem item)
         {
-            var result = System.Windows.MessageBox.Show($"确定删除 \"{item.Name}\"？",
+            var result = DarkMessageBox.Show($"确定删除 \"{item.Name}\"？",
                 "快捷工具", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (result == MessageBoxResult.Yes)
             {

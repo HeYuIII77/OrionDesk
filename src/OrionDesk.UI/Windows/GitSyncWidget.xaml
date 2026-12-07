@@ -1,4 +1,4 @@
-<local:BaseWidgetWindow x:Class="OrionDesk.UI.Windows.GitSyncWidget"
+﻿<local:BaseWidgetWindow x:Class="OrionDesk.UI.Windows.GitSyncWidget"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:OrionDesk.UI.Windows"
@@ -10,21 +10,21 @@
             <Setter Property="Foreground" Value="White"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI"/>
         </Style>
 
         <!-- 状态标签样式 -->
         <Style x:Key="StatusStyle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="11"/>
-            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI"/>
             <Setter Property="Margin" Value="0,2,0,0"/>
         </Style>
 
         <!-- 提交信息样式 -->
         <Style x:Key="CommitStyle" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#88FFFFFF"/>
+            <Setter Property="Foreground" Value="#FF8B909C"/>
             <Setter Property="FontSize" Value="10"/>
-            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI"/>
             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
         </Style>
     </Window.Resources>
@@ -55,7 +55,7 @@
                         Click="Lock_Click" ToolTip="锁定"/>
                 <TextBlock x:Name="HeaderText"
                            HorizontalAlignment="Center" VerticalAlignment="Center"
-                           Foreground="#88FFFFFF" FontSize="11" FontFamily="Segoe UI"
+                           Foreground="#FF8B909C" FontSize="11" FontFamily="Segoe UI, Microsoft YaHei UI"
                            Text="Git 同步监控"/>
                 <Button x:Name="RefreshButton" Content="🔄"
                         HorizontalAlignment="Right" VerticalAlignment="Center"

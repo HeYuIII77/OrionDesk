@@ -2,6 +2,7 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using OrionDesk.BLL.Services;
+using OrionDesk.UI.Theme;
 
 // 避免 System.Drawing / System.Windows.Forms 命名冲突
 using Media = System.Windows.Media;
@@ -17,6 +18,7 @@ namespace OrionDesk.UI.Windows
         public WeatherDetailWindow(WeatherInfo weather)
         {
             InitializeComponent();
+            WindowTheme.ApplyDarkTitleBar(this);
             Topmost = true;
             Loaded += (s, e) => BuildContent(weather);
         }

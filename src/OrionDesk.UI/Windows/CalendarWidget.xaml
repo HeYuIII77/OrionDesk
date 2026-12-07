@@ -1,4 +1,4 @@
-<local:BaseWidgetWindow x:Class="OrionDesk.UI.Windows.CalendarWidget"
+﻿<local:BaseWidgetWindow x:Class="OrionDesk.UI.Windows.CalendarWidget"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:OrionDesk.UI.Windows"
@@ -81,11 +81,11 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <TextBlock Grid.Column="0" Text="日" Foreground="#FF6B6B" FontSize="11" HorizontalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Text="一" Foreground="#88FFFFFF" FontSize="11" HorizontalAlignment="Center"/>
-                <TextBlock Grid.Column="2" Text="二" Foreground="#88FFFFFF" FontSize="11" HorizontalAlignment="Center"/>
-                <TextBlock Grid.Column="3" Text="三" Foreground="#88FFFFFF" FontSize="11" HorizontalAlignment="Center"/>
-                <TextBlock Grid.Column="4" Text="四" Foreground="#88FFFFFF" FontSize="11" HorizontalAlignment="Center"/>
-                <TextBlock Grid.Column="5" Text="五" Foreground="#88FFFFFF" FontSize="11" HorizontalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="一" Foreground="#FF8B909C" FontSize="11" HorizontalAlignment="Center"/>
+                <TextBlock Grid.Column="2" Text="二" Foreground="#FF8B909C" FontSize="11" HorizontalAlignment="Center"/>
+                <TextBlock Grid.Column="3" Text="三" Foreground="#FF8B909C" FontSize="11" HorizontalAlignment="Center"/>
+                <TextBlock Grid.Column="4" Text="四" Foreground="#FF8B909C" FontSize="11" HorizontalAlignment="Center"/>
+                <TextBlock Grid.Column="5" Text="五" Foreground="#FF8B909C" FontSize="11" HorizontalAlignment="Center"/>
                 <TextBlock Grid.Column="6" Text="六" Foreground="#FF6B6B" FontSize="11" HorizontalAlignment="Center"/>
             </Grid>
 
@@ -113,7 +113,7 @@
             <!-- 倒计时区域 -->
             <Border Grid.Row="3" Background="#0DFFFFFF" CornerRadius="6" Padding="8,6" Margin="0,6,0,0">
                 <StackPanel x:Name="CountdownPanel">
-                    <TextBlock Text="⏳ 倒计时" Foreground="#88FFFFFF" FontSize="11" Margin="0,0,0,4"/>
+                    <TextBlock Text="⏳ 倒计时" Foreground="#FF8B909C" FontSize="11" Margin="0,0,0,4"/>
                 </StackPanel>
             </Border>
         </Grid>

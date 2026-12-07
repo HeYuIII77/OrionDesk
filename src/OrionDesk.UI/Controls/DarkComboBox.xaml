@@ -1,9 +1,9 @@
-<UserControl x:Class="OrionDesk.UI.Controls.DarkComboBox"
+﻿<UserControl x:Class="OrionDesk.UI.Controls.DarkComboBox"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Background="Transparent">
     <Grid>
-        <Border x:Name="MainBorder" Background="#FF2D2D30" BorderBrush="#FF3F3F46"
+        <Border x:Name="MainBorder" Background="#FF23252B" BorderBrush="#FF34373F"
                 BorderThickness="1" CornerRadius="6" Padding="0">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -24,7 +24,7 @@
                               Width="24" Cursor="Hand"
                               IsChecked="{Binding IsOpen, ElementName=Popup}"
                               Focusable="False">
-                    <TextBlock x:Name="ArrowText" Text="▼" Foreground="#88FFFFFF"
+                    <TextBlock x:Name="ArrowText" Text="▼" Foreground="#FF8B909C"
                                FontSize="9" HorizontalAlignment="Center"
                                VerticalAlignment="Center"/>
                 </ToggleButton>
@@ -36,7 +36,7 @@
                IsOpen="False" AllowsTransparency="True" Focusable="False"
                PopupAnimation="Slide" StaysOpen="False"
                VerticalOffset="2">
-            <Border x:Name="PopupBorder" Background="#FF2D2D30" BorderBrush="#FF3F3F46"
+            <Border x:Name="PopupBorder" Background="#FF23252B" BorderBrush="#FF34373F"
                     BorderThickness="1" CornerRadius="4" MaxHeight="200" MinWidth="{Binding ActualWidth, ElementName=MainBorder}">
                 <ListBox x:Name="ItemList" Background="Transparent" BorderThickness="0"
                          Foreground="White" FontSize="13"

@@ -7,27 +7,30 @@
     <Application.Resources>
         <ResourceDictionary>
             <!-- ========== 配色系统 ========== -->
-            <Color x:Key="BgColor">#FF1E1E21</Color>
-            <Color x:Key="SurfaceColor">#FF252528</Color>
-            <Color x:Key="BorderColor">#FF3F3F46</Color>
-            <Color x:Key="AccentColor">#FF0078D4</Color>
-            <Color x:Key="AccentHoverColor">#FF1177BB</Color>
-            <Color x:Key="AccentPressedColor">#FF0D5A8A</Color>
+            <Color x:Key="BgColor">#FF17181C</Color>
+            <Color x:Key="SurfaceColor">#FF23252B</Color>
+            <Color x:Key="BorderColor">#FF34373F</Color>
+            <Color x:Key="AccentColor">#FF4C8DFF</Color>
+            <Color x:Key="AccentHoverColor">#FF69A2FF</Color>
+            <Color x:Key="AccentPressedColor">#FF3B72DB</Color>
             <Color x:Key="TextPrimaryColor">#FFFFFFFF</Color>
-            <Color x:Key="TextSecondaryColor">#CCFFFFFF</Color>
-            <Color x:Key="TextTertiaryColor">#88FFFFFF</Color>
-            <Color x:Key="TextMutedColor">#55FFFFFF</Color>
-            <Color x:Key="DangerColor">#FFE74856</Color>
-            <Color x:Key="SuccessColor">#FF30BB43</Color>
-            <Color x:Key="WarningColor">#FFFFB900</Color>
+            <Color x:Key="TextSecondaryColor">#FFB9BDC7</Color>
+            <Color x:Key="TextTertiaryColor">#FF8B909C</Color>
+            <Color x:Key="TextMutedColor">#FF5D626E</Color>
+            <Color x:Key="DangerColor">#FFF65E65</Color>
+            <Color x:Key="SuccessColor">#FF34C77B</Color>
+            <Color x:Key="WarningColor">#FFFFB020</Color>
+
+            <!-- ========== 字体（西文 + 中文回退） ========== -->
+            <FontFamily x:Key="AppFontFamily">Segoe UI, Microsoft YaHei UI</FontFamily>
 
             <!-- ========== 画刷 ========== -->
-            <SolidColorBrush x:Key="GlassBackgroundBrush" Color="#991E1E21"/>
-            <SolidColorBrush x:Key="GlassBorderBrush" Color="#33FFFFFF"/>
+            <SolidColorBrush x:Key="GlassBackgroundBrush" Color="#B31B1D23"/>
+            <SolidColorBrush x:Key="GlassBorderBrush" Color="#2EFFFFFF"/>
             <SolidColorBrush x:Key="PrimaryTextBrush" Color="White"/>
-            <SolidColorBrush x:Key="SecondaryTextBrush" Color="#CCFFFFFF"/>
-            <SolidColorBrush x:Key="TertiaryTextBrush" Color="#88FFFFFF"/>
-            <SolidColorBrush x:Key="AccentBrush" Color="#FF0078D4"/>
+            <SolidColorBrush x:Key="SecondaryTextBrush" Color="#FFB9BDC7"/>
+            <SolidColorBrush x:Key="TertiaryTextBrush" Color="#FF8B909C"/>
+            <SolidColorBrush x:Key="AccentBrush" Color="#FF4C8DFF"/>
 
             <!-- ========== 圆角 ========== -->
             <CornerRadius x:Key="CornerRadius">10</CornerRadius>
@@ -35,9 +38,9 @@
 
             <!-- ========== 组件背景（统一） ========== -->
             <Style x:Key="GlassBackground" TargetType="Border">
-                <Setter Property="Background" Value="#991E1E21"/>
-                <Setter Property="CornerRadius" Value="10"/>
-                <Setter Property="BorderBrush" Value="#33FFFFFF"/>
+                <Setter Property="Background" Value="#B31B1D23"/>
+                <Setter Property="CornerRadius" Value="12"/>
+                <Setter Property="BorderBrush" Value="#2EFFFFFF"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="Padding" Value="14"/>
             </Style>
@@ -45,30 +48,30 @@
             <!-- ========== 文本样式 ========== -->
             <Style x:Key="PrimaryTextStyle" TargetType="TextBlock">
                 <Setter Property="Foreground" Value="White"/>
-                <Setter Property="FontFamily" Value="Segoe UI"/>
+                <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI"/>
                 <Setter Property="FontSize" Value="14"/>
             </Style>
 
             <Style x:Key="SecondaryTextStyle" TargetType="TextBlock">
-                <Setter Property="Foreground" Value="#CCFFFFFF"/>
-                <Setter Property="FontFamily" Value="Segoe UI"/>
+                <Setter Property="Foreground" Value="#FFB9BDC7"/>
+                <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI"/>
                 <Setter Property="FontSize" Value="12"/>
             </Style>
 
             <Style x:Key="MutedTextStyle" TargetType="TextBlock">
-                <Setter Property="Foreground" Value="#88FFFFFF"/>
-                <Setter Property="FontFamily" Value="Segoe UI"/>
+                <Setter Property="Foreground" Value="#FF8B909C"/>
+                <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI"/>
                 <Setter Property="FontSize" Value="11"/>
             </Style>
 
             <!-- ========== 按钮样式（通用） ========== -->
             <Style x:Key="ButtonStyle" TargetType="Button">
-                <Setter Property="Background" Value="#FF0E639C"/>
+                <Setter Property="Background" Value="#FF4C8DFF"/>
                 <Setter Property="Foreground" Value="White"/>
                 <Setter Property="BorderThickness" Value="0"/>
                 <Setter Property="Padding" Value="16,7"/>
                 <Setter Property="FontSize" Value="13"/>
-                <Setter Property="FontFamily" Value="Segoe UI"/>
+                <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI"/>
                 <Setter Property="Cursor" Value="Hand"/>
                 <Setter Property="Template">
                     <Setter.Value>
@@ -80,14 +83,14 @@
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="border" Property="Background" Value="#FF1177BB"/>
+                                    <Setter TargetName="border" Property="Background" Value="#FF69A2FF"/>
                                 </Trigger>
                                 <Trigger Property="IsPressed" Value="True">
-                                    <Setter TargetName="border" Property="Background" Value="#FF0D5A8A"/>
+                                    <Setter TargetName="border" Property="Background" Value="#FF3B72DB"/>
                                 </Trigger>
                                 <Trigger Property="IsEnabled" Value="False">
-                                    <Setter TargetName="border" Property="Background" Value="#FF3F3F46"/>
-                                    <Setter Property="Foreground" Value="#55FFFFFF"/>
+                                    <Setter TargetName="border" Property="Background" Value="#FF34373F"/>
+                                    <Setter Property="Foreground" Value="#FF5D626E"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -97,7 +100,7 @@
 
             <!-- 次要按钮 -->
             <Style x:Key="SecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource ButtonStyle}">
-                <Setter Property="Background" Value="#FF3F3F46"/>
+                <Setter Property="Background" Value="#FF34373F"/>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
@@ -108,10 +111,10 @@
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="border" Property="Background" Value="#FF4F4F56"/>
+                                    <Setter TargetName="border" Property="Background" Value="#FF3E424C"/>
                                 </Trigger>
                                 <Trigger Property="IsPressed" Value="True">
-                                    <Setter TargetName="border" Property="Background" Value="#FF353538"/>
+                                    <Setter TargetName="border" Property="Background" Value="#FF2A2D34"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -125,7 +128,7 @@
                 <Setter Property="Height" Value="24"/>
                 <Setter Property="FontSize" Value="11"/>
                 <Setter Property="Background" Value="Transparent"/>
-                <Setter Property="Foreground" Value="#99FFFFFF"/>
+                <Setter Property="Foreground" Value="#FF8B909C"/>
                 <Setter Property="BorderThickness" Value="0"/>
                 <Setter Property="Cursor" Value="Hand"/>
                 <Setter Property="Template">
@@ -147,13 +150,13 @@
 
             <!-- ========== 输入框样式 ========== -->
             <Style x:Key="InputStyle" TargetType="TextBox">
-                <Setter Property="Background" Value="#FF2D2D30"/>
+                <Setter Property="Background" Value="#FF23252B"/>
                 <Setter Property="Foreground" Value="White"/>
-                <Setter Property="BorderBrush" Value="#FF3F3F46"/>
+                <Setter Property="BorderBrush" Value="#FF34373F"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="Padding" Value="8,5"/>
                 <Setter Property="FontSize" Value="13"/>
-                <Setter Property="FontFamily" Value="Segoe UI"/>
+                <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI"/>
                 <Setter Property="CaretBrush" Value="White"/>
                 <Setter Property="Template">
                     <Setter.Value>
@@ -169,10 +172,10 @@
                             </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsFocused" Value="True">
-                                    <Setter TargetName="border" Property="BorderBrush" Value="#FF0078D4"/>
+                                    <Setter TargetName="border" Property="BorderBrush" Value="#FF4C8DFF"/>
                                 </Trigger>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="border" Property="BorderBrush" Value="#FF555555"/>
+                                    <Setter TargetName="border" Property="BorderBrush" Value="#FF3E424C"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -194,10 +197,10 @@
                                 <Border x:Name="PART_Indicator" CornerRadius="3" HorizontalAlignment="Left">
                                     <Border.Background>
                                         <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
-                                            <GradientStop Color="#FF30BB43" Offset="0"/>
-                                            <GradientStop Color="#FF30BB43" Offset="0.6"/>
-                                            <GradientStop Color="#FFFFB900" Offset="0.8"/>
-                                            <GradientStop Color="#FFE74856" Offset="1"/>
+                                            <GradientStop Color="#FF34C77B" Offset="0"/>
+                                            <GradientStop Color="#FF34C77B" Offset="0.6"/>
+                                            <GradientStop Color="#FFFFB020" Offset="0.8"/>
+                                            <GradientStop Color="#FFF65E65" Offset="1"/>
                                         </LinearGradientBrush>
                                     </Border.Background>
                                 </Border>
@@ -248,7 +251,7 @@
                                     <Setter TargetName="thumbBorder" Property="Background" Value="#66FFFFFF"/>
                                 </Trigger>
                                 <Trigger Property="IsDragging" Value="True">
-                                    <Setter TargetName="thumbBorder" Property="Background" Value="#88FFFFFF"/>
+                                    <Setter TargetName="thumbBorder" Property="Background" Value="#FF8B909C"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -272,7 +275,7 @@
                                     <Setter TargetName="thumbBorder" Property="Background" Value="#66FFFFFF"/>
                                 </Trigger>
                                 <Trigger Property="IsDragging" Value="True">
-                                    <Setter TargetName="thumbBorder" Property="Background" Value="#88FFFFFF"/>
+                                    <Setter TargetName="thumbBorder" Property="Background" Value="#FF8B909C"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -376,9 +379,9 @@
 
             <!-- ========== 暗色下拉框样式 ========== -->
             <Style x:Key="DarkComboBoxStyle" TargetType="ComboBox">
-                <Setter Property="Background" Value="#FF2D2D30"/>
+                <Setter Property="Background" Value="#FF23252B"/>
                 <Setter Property="Foreground" Value="White"/>
-                <Setter Property="BorderBrush" Value="#FF3F3F46"/>
+                <Setter Property="BorderBrush" Value="#FF34373F"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="Padding" Value="8,5"/>
                 <Setter Property="FontSize" Value="13"/>
@@ -403,7 +406,7 @@
                                     <Setter TargetName="border" Property="Background" Value="#22FFFFFF"/>
                                 </Trigger>
                                 <Trigger Property="IsSelected" Value="True">
-                                    <Setter TargetName="border" Property="Background" Value="#33FFFFFF"/>
+                                    <Setter TargetName="border" Property="Background" Value="#2EFFFFFF"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -413,12 +416,230 @@
 
             <!-- ========== 暗色 DatePicker 样式 ========== -->
             <Style x:Key="DarkDatePickerStyle" TargetType="DatePicker">
-                <Setter Property="Background" Value="#FF2D2D30"/>
+                <Setter Property="Background" Value="#FF23252B"/>
                 <Setter Property="Foreground" Value="White"/>
-                <Setter Property="BorderBrush" Value="#FF3F3F46"/>
+                <Setter Property="BorderBrush" Value="#FF34373F"/>
                 <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="FontSize" Value="13"/>
                 <Setter Property="Padding" Value="8,5"/>
+            </Style>
+
+            <!-- ========== 暗色右键菜单（全局隐式样式，覆盖所有组件 ContextMenu） ========== -->
+            <Style TargetType="ContextMenu">
+                <Setter Property="Background" Value="#FF23252B"/>
+                <Setter Property="BorderBrush" Value="#2EFFFFFF"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Padding" Value="0,4"/>
+                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="FontSize" Value="12.5"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ContextMenu">
+                            <Border Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="10" Padding="{TemplateBinding Padding}">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="18" ShadowDepth="0" Opacity="0.4" Color="Black"/>
+                                </Border.Effect>
+                                <ItemsPresenter/>
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style TargetType="MenuItem">
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="FontSize" Value="12.5"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="MenuItem">
+                            <Border x:Name="Bd" Background="Transparent" CornerRadius="6" Margin="4,1">
+                                <Grid Height="32">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="28"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="22"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="CheckGlyph" Grid.Column="0"
+                                               FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                               Text="&#xE73E;" Foreground="#FF4C8DFF"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Visibility="Collapsed"/>
+                                    <ContentPresenter Grid.Column="1" ContentSource="Header"
+                                                      Margin="2,0" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}"
+                                               Foreground="#FF5D626E" FontSize="11"
+                                               Margin="14,0,6,0" VerticalAlignment="Center"/>
+                                    <Path x:Name="Arrow" Grid.Column="3" Data="M0,0 L4,4 L0,8 Z"
+                                          Fill="#FF8B909C" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Visibility="Collapsed"/>
+                                    <Popup x:Name="PART_Popup"
+                                           IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                                           Placement="Right" HorizontalOffset="2"
+                                           AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+                                        <Border Background="#FF23252B" BorderBrush="#2EFFFFFF"
+                                                BorderThickness="1" CornerRadius="10" Padding="0,4" MinWidth="150">
+                                            <Border.Effect>
+                                                <DropShadowEffect BlurRadius="18" ShadowDepth="0" Opacity="0.4" Color="Black"/>
+                                            </Border.Effect>
+                                            <ItemsPresenter/>
+                                        </Border>
+                                    </Popup>
+                                </Grid>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsHighlighted" Value="True">
+                                    <Setter TargetName="Bd" Property="Background" Value="#FF2D3038"/>
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="CheckGlyph" Property="Visibility" Value="Visible"/>
+                                </Trigger>
+                                <Trigger Property="HasItems" Value="True">
+                                    <Setter TargetName="Arrow" Property="Visibility" Value="Visible"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Foreground" Value="#FF5D626E"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style TargetType="Separator">
+                <Setter Property="Height" Value="1"/>
+                <Setter Property="Margin" Value="12,4"/>
+                <Setter Property="Background" Value="#1CFFFFFF"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Separator">
+                            <Border Background="{TemplateBinding Background}" Height="1"/>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- ========== 暗色 ToolTip ========== -->
+            <Style TargetType="ToolTip">
+                <Setter Property="Background" Value="#FF2E313A"/>
+                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="BorderBrush" Value="#2EFFFFFF"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="FontSize" Value="11.5"/>
+                <Setter Property="Padding" Value="10,6"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ToolTip">
+                            <Border Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="8" Padding="{TemplateBinding Padding}">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="14" ShadowDepth="0" Opacity="0.35" Color="Black"/>
+                                </Border.Effect>
+                                <ContentPresenter/>
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- ========== 暗色 CheckBox ========== -->
+            <Style TargetType="CheckBox">
+                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="FontSize" Value="12.5"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="CheckBox">
+                            <StackPanel Orientation="Horizontal" Background="Transparent">
+                                <Border x:Name="Box" Width="18" Height="18" CornerRadius="4"
+                                        Background="#FF23252B" BorderBrush="#FF3E424C" BorderThickness="1"
+                                        VerticalAlignment="Center">
+                                    <TextBlock x:Name="Tick" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets"
+                                               FontSize="11" Foreground="White"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Visibility="Collapsed"/>
+                                </Border>
+                                <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Box" Property="Background" Value="#FF4C8DFF"/>
+                                    <Setter TargetName="Box" Property="BorderBrush" Value="#FF4C8DFF"/>
+                                    <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Box" Property="BorderBrush" Value="#FF69A2FF"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Foreground" Value="#FF5D626E"/>
+                                    <Setter TargetName="Box" Property="Opacity" Value="0.5"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- ========== 暗色 RadioButton ========== -->
+            <Style TargetType="RadioButton">
+                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="FontSize" Value="12.5"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <StackPanel Orientation="Horizontal" Background="Transparent">
+                                <Ellipse x:Name="Dot" Width="18" Height="18"
+                                         Fill="#FF23252B" Stroke="#FF3E424C" StrokeThickness="1"
+                                         VerticalAlignment="Center"/>
+                                <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Dot" Property="Fill" Value="#FF4C8DFF"/>
+                                    <Setter TargetName="Dot" Property="Stroke" Value="#FF4C8DFF"/>
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Dot" Property="Stroke" Value="#FF69A2FF"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Foreground" Value="#FF5D626E"/>
+                                    <Setter TargetName="Dot" Property="Opacity" Value="0.5"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- ========== 卡片 / 分组标题 ========== -->
+            <Style x:Key="CardStyle" TargetType="Border">
+                <Setter Property="Background" Value="#FF23252B"/>
+                <Setter Property="CornerRadius" Value="10"/>
+                <Setter Property="BorderBrush" Value="#1FFFFFFF"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="Padding" Value="12"/>
+            </Style>
+
+            <Style x:Key="SectionHeaderStyle" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="#FF8B909C"/>
+                <Setter Property="FontSize" Value="11.5"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter Property="Margin" Value="0,0,0,8"/>
+            </Style>
+
+            <Style x:Key="TitleTextStyle" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="White"/>
+                <Setter Property="FontSize" Value="15"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
             </Style>
 
             <!-- ========== 转换器 ========== -->

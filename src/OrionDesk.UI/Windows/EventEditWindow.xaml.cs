@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Windows;
 using OrionDesk.BLL.Models;
 using OrionDesk.UI.Controls;
+using OrionDesk.UI.Theme;
 
 namespace OrionDesk.UI.Windows
 {
@@ -26,6 +27,7 @@ namespace OrionDesk.UI.Windows
         public EventEditWindow(DateTime date, List<CalendarEvent> existingEvents)
         {
             InitializeComponent();
+            WindowTheme.ApplyDarkTitleBar(this);
             Topmost = true;
             InitComboBoxes();
 
@@ -109,14 +111,14 @@ namespace OrionDesk.UI.Windows
             // 验证
             if (string.IsNullOrWhiteSpace(TitleBox.Text))
             {
-                System.Windows.MessageBox.Show("请输入标题", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                DarkMessageBox.Show("请输入标题", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
                 TitleBox.Focus();
                 return;
             }
 
             if (DatePicker.SelectedDate == null)
             {
-                System.Windows.MessageBox.Show("请选择日期", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                DarkMessageBox.Show("请选择日期", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
@@ -137,7 +139,7 @@ namespace OrionDesk.UI.Windows
                 if (!int.TryParse(StartHourBox.Text, out var sh) || sh < 0 || sh > 23 ||
                     !int.TryParse(StartMinBox.Text, out var sm) || sm < 0 || sm > 59)
                 {
-                    System.Windows.MessageBox.Show("开始时间格式不正确", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    DarkMessageBox.Show("开始时间格式不正确", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
                 start = date.Date.AddHours(sh).AddMinutes(sm);
@@ -180,7 +182,7 @@ namespace OrionDesk.UI.Windows
         {
             if (_editingEvent != null)
             {
-                var result = System.Windows.MessageBox.Show(
+                var result = DarkMessageBox.Show(
                     $"确定删除 \"{_editingEvent.Title}\"？",
                     "删除事项", MessageBoxButton.YesNo, MessageBoxImage.Question);
 

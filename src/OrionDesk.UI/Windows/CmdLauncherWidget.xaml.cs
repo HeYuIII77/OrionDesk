@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using OrionDesk.BLL.Models;
 using OrionDesk.BLL.Services;
+using OrionDesk.UI.Theme;
 
 namespace OrionDesk.UI.Windows
 {
@@ -75,7 +76,7 @@ namespace OrionDesk.UI.Windows
         {
             if (string.IsNullOrWhiteSpace(_command))
             {
-                System.Windows.MessageBox.Show("请右键组件 → 设置", "提示",
+                DarkMessageBox.Show("请右键组件 → 设置", "提示",
                     MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
@@ -87,7 +88,7 @@ namespace OrionDesk.UI.Windows
                 .ToArray();
             if (lines.Length == 0)
             {
-                System.Windows.MessageBox.Show("请右键组件 → 设置", "提示",
+                DarkMessageBox.Show("请右键组件 → 设置", "提示",
                     MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
@@ -112,7 +113,7 @@ namespace OrionDesk.UI.Windows
             catch (Exception ex)
             {
                 Debug.WriteLine($"[CmdLauncher] 启动失败: {ex.Message}");
-                System.Windows.MessageBox.Show($"启动失败: {ex.Message}", "错误",
+                DarkMessageBox.Show($"启动失败: {ex.Message}", "错误",
                     MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }

@@ -45,7 +45,7 @@ namespace OrionDesk.UI.Windows
             // 初始化天气定时器（按配置间隔）
             _weatherTimer = new DispatcherTimer
             {
-                Interval = TimeSpan.FromMinutes(_widgetManager.Settings.Weather.RefreshMinutes)
+                Interval = TimeSpan.FromMinutes(Math.Max(1, _widgetManager.Settings.Weather.RefreshMinutes))
             };
             _weatherTimer.Tick += WeatherTimer_Tick;
 
@@ -118,8 +118,12 @@ namespace OrionDesk.UI.Windows
         {
             var now = DateTime.Now;
 
-            TimeText.Text = now.ToString(_settings.TimeFormat);
-            DateText.Text = now.ToString(_settings.DateFormat);
+            // 配置的格式串非法时回退默认格式，避免每秒抛 FormatException
+            try { TimeText.Text = now.ToString(_settings.TimeFormat); }
+            catch (FormatException) { TimeText.Text = now.ToString("HH:mm:ss"); }
+
+            try { DateText.Text = now.ToString(_settings.DateFormat); }
+            catch (FormatException) { DateText.Text = now.ToString("yyyy-MM-dd dddd"); }
 
             if (_showLunar)
             {

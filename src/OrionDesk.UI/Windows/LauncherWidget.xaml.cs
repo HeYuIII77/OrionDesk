@@ -11,6 +11,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using OrionDesk.BLL.Models;
 using OrionDesk.BLL.Services;
+using OrionDesk.UI.Theme;
 
 namespace OrionDesk.UI.Windows
 {
@@ -24,6 +25,16 @@ namespace OrionDesk.UI.Windows
         private readonly List<LauncherItem> _items = new List<LauncherItem>();
         private readonly HashSet<string> _hiddenIcons = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private StackPanel? _listPanel;
+
+        // 可拖入的文件类型（文件夹单独判断）
+        private static readonly string[] AcceptedExtensions =
+        {
+            ".exe", ".lnk", ".bat", ".cmd", ".msc", ".com", ".msi", ".url", ".cpl", ".appref-ms"
+        };
+
+        // 拖放结果的临时提示（几秒后恢复占位文字）
+        private DispatcherTimer? _hintResetTimer;
+        private const string DefaultHint = "拖拽应用到此处";
 
         // Win32 API for extracting icons
         [DllImport("shell32.dll", CharSet = CharSet.Auto)]
@@ -79,7 +90,7 @@ namespace OrionDesk.UI.Windows
             var settings = new LauncherSettings();
 
             if (config.Settings.TryGetValue("iconSize", out var iconSize))
-                settings.IconSize = Convert.ToInt32(iconSize);
+                settings.IconSize = ToInt(iconSize, 32);
 
             if (config.Settings.TryGetValue("showName", out var showName))
                 settings.ShowName = ToBool(showName);
@@ -152,34 +163,75 @@ namespace OrionDesk.UI.Windows
         /// </summary>
         protected override void OnFileDrop(string[] files)
         {
-            if (IsLocked) return;
+            if (IsLocked)
+            {
+                ShowTransientHint("组件已锁定，解锁后才能添加");
+                return;
+            }
 
+            int added = 0, duplicates = 0, rejected = 0;
             foreach (var file in files)
             {
-                // 只接受 .exe 和 .lnk 文件
-                if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
-                    file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                bool isFolder = Directory.Exists(file);
+                bool accepted = isFolder ||
+                    AcceptedExtensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase);
+
+                if (!accepted)
                 {
-                    AddApplication(file);
+                    rejected++;
+                    continue;
                 }
+
+                if (AddApplication(file)) added++;
+                else duplicates++;
             }
+
+            if (rejected > 0)
+                ShowTransientHint($"已忽略 {rejected} 个不支持的类型（支持 exe/lnk/bat/cmd/msc/msi/url 和文件夹）");
+            else if (added > 0)
+                ShowTransientHint(duplicates > 0 ? $"已添加 {added} 个（{duplicates} 个已存在）" : $"已添加 {added} 个");
+            else if (duplicates > 0)
+                ShowTransientHint("已在启动器中");
         }
 
         /// <summary>
-        /// 添加应用程序
+        /// 显示临时提示，数秒后恢复默认占位文字
         /// </summary>
-        private void AddApplication(string filePath)
+        private void ShowTransientHint(string message)
+        {
+            HintText.Text = message;
+            HintText.Visibility = Visibility.Visible;
+
+            _hintResetTimer?.Stop();
+            _hintResetTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            _hintResetTimer.Tick += (s, e) =>
+            {
+                _hintResetTimer?.Stop();
+                HintText.Text = DefaultHint;
+                UpdateHintVisibility();
+            };
+            _hintResetTimer.Start();
+        }
+
+        /// <summary>
+        /// 添加应用程序。返回是否真正新增（重复项返回 false）
+        /// </summary>
+        private bool AddApplication(string filePath)
         {
             // 解析快捷方式
             var actualPath = filePath;
-            var name = Path.GetFileNameWithoutExtension(filePath);
+            var isFolder = Directory.Exists(filePath);
+            var name = isFolder
+                ? new DirectoryInfo(filePath).Name
+                : Path.GetFileNameWithoutExtension(filePath);
+            string? shortcutArgs = null;
 
             if (filePath.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
             {
                 // 保留快捷方式自身的名称（桌面上显示的友好名称）
                 var shortcutName = name;
 
-                // 使用 Shell COM 解析快捷方式，获取目标路径
+                // 使用 Shell COM 解析快捷方式，获取目标路径与启动参数
                 object? shell = null, shortcut = null;
                 try
                 {
@@ -196,6 +248,13 @@ namespace OrionDesk.UI.Windows
                         if (targetPathProp != null && !string.IsNullOrEmpty(targetPathProp.ToString()))
                         {
                             actualPath = targetPathProp.ToString()!;
+                        }
+
+                        var argsProp = shortcut.GetType().InvokeMember("Arguments",
+                            System.Reflection.BindingFlags.GetProperty, null, shortcut, null);
+                        if (argsProp != null && !string.IsNullOrEmpty(argsProp.ToString()))
+                        {
+                            shortcutArgs = argsProp.ToString();
                         }
                     }
                 }
@@ -216,13 +275,14 @@ namespace OrionDesk.UI.Windows
             // 检查是否已存在
             if (_items.Any(i => i.Path.Equals(actualPath, StringComparison.OrdinalIgnoreCase)))
             {
-                return;
+                return false;
             }
 
             var item = new LauncherItem
             {
                 Name = name,
                 Path = actualPath,
+                Arguments = shortcutArgs,
                 // 如果是从桌面拖入的快捷方式，记录原始文件名用于恢复
                 ShortcutName = filePath.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && IsOnDesktop(filePath)
                     ? Path.GetFileNameWithoutExtension(filePath)
@@ -240,6 +300,8 @@ namespace OrionDesk.UI.Windows
                 HideDesktopIcon(item.ShortcutName);
                 _hiddenIcons.Add(item.ShortcutName);
             }
+
+            return true;
         }
 
         /// <summary>
@@ -517,11 +579,23 @@ namespace OrionDesk.UI.Windows
         /// </summary>
         private void LaunchItem(LauncherItem item)
         {
+            // 目标不存在（程序已卸载/文件已移动）：明确提示并允许一键清理
+            if (!File.Exists(item.Path) && !Directory.Exists(item.Path))
+            {
+                var result = DarkMessageBox.Show(
+                    $"目标不存在：{item.Name}\n{item.Path}\n\n可能已被卸载或移动，是否从启动器中移除？",
+                    "启动器", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                if (result == MessageBoxResult.Yes)
+                    DeleteItem(item);
+                return;
+            }
+
             try
             {
                 Process.Start(new ProcessStartInfo
                 {
                     FileName = item.Path,
+                    Arguments = item.Arguments ?? "",
                     UseShellExecute = true
                 });
             }
@@ -532,7 +606,7 @@ namespace OrionDesk.UI.Windows
             }
             catch (Exception ex)
             {
-                System.Windows.MessageBox.Show($"无法启动应用: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                DarkMessageBox.Show($"无法启动 {item.Name}: {ex.Message}", "启动器", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
 
@@ -566,14 +640,22 @@ namespace OrionDesk.UI.Windows
             return ExtractIcon(filePath, SHGFI_LARGEICON);
         }
 
+        // 图标缓存：同路径同尺寸的图标只提取一次（RefreshView 每次重建 UI 都会取图标）
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string Path, uint SizeFlag), ImageSource> _iconCache
+            = new();
+
         /// <summary>
         /// 提取文件图标（统一处理 GDI 资源释放）
         /// </summary>
         private ImageSource? ExtractIcon(string filePath, uint sizeFlag)
         {
+            var cacheKey = (filePath, sizeFlag);
+            if (_iconCache.TryGetValue(cacheKey, out var cached))
+                return cached;
+
             try
             {
-                if (!File.Exists(filePath))
+                if (!File.Exists(filePath) && !Directory.Exists(filePath))
                     return null;
 
                 var shinfo = new SHFILEINFO();
@@ -596,6 +678,7 @@ namespace OrionDesk.UI.Windows
                         var bitmapSource = System.Windows.Interop.Imaging.CreateBitmapSourceFromHBitmap(
                             hBitmap, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
                         bitmapSource.Freeze();
+                        _iconCache[cacheKey] = bitmapSource;
                         return bitmapSource;
                     }
                     finally
@@ -676,7 +759,7 @@ namespace OrionDesk.UI.Windows
 
         private void ClearAll_Click(object sender, RoutedEventArgs e)
         {
-            if (System.Windows.MessageBox.Show("确定要清除所有应用吗？", "确认", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+            if (DarkMessageBox.Show("确定要清除所有应用吗？", "确认", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
             {
                 _items.Clear();
                 IconPanel.Children.Clear();

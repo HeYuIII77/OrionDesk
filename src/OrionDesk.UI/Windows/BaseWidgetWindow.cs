@@ -226,6 +226,9 @@ namespace OrionDesk.UI.Windows
         // 调整大小吸附防重入
         private bool _isResizing = false;
 
+        // 用户主动隐藏（区别于 Win+D 等系统隐藏：主动隐藏时不拦截、不自动恢复）
+        private bool _intentionallyHidden = false;
+
         // 应用退出标志（MainWindow 关闭前设置，允许组件关闭）
         internal static bool IsAppClosing { get; set; } = false;
 
@@ -321,7 +324,8 @@ namespace OrionDesk.UI.Windows
             _workerWCheckTimer.Tick += (s, e) =>
             {
                 // 置顶模式下不检查、不拉回桌面层（桌面球主动提升的状态）
-                if (KeepTopmost) return;
+                // 用户主动隐藏的组件同样跳过，不强制恢复可见
+                if (KeepTopmost || _intentionallyHidden) return;
 
                 bool needRestore = false;
                 var hwnd = new WindowInteropHelper(this).Handle;
@@ -445,8 +449,8 @@ namespace OrionDesk.UI.Windows
                 PushToDesktopZOrder(hwnd2);
             }
 
-            // 拦截 Win+D "显示桌面"：检测窗口被隐藏时立即恢复
-            if ((uint)msg == WM_WINDOWPOSCHANGING)
+            // 拦截 Win+D "显示桌面"：检测窗口被隐藏时立即恢复（用户主动隐藏时不拦截）
+            if ((uint)msg == WM_WINDOWPOSCHANGING && !_intentionallyHidden)
             {
                 var wp = Marshal.PtrToStructure<WINDOWPOS>(lParam);
                 if ((wp.flags & SWP_HIDEWINDOW) != 0)
@@ -965,7 +969,8 @@ namespace OrionDesk.UI.Windows
             if (_isResizing) return;
 
             // 调整大小时，右/下边缘自动吸附到其他组件
-            if (ResizeMode == ResizeMode.CanResizeWithGrip && e.PreviousSize.Width != e.NewSize.Width || e.PreviousSize.Height != e.NewSize.Height)
+            if (ResizeMode == ResizeMode.CanResizeWithGrip &&
+                (e.PreviousSize.Width != e.NewSize.Width || e.PreviousSize.Height != e.NewSize.Height))
             {
                 _isResizing = true;
                 try
@@ -983,7 +988,9 @@ namespace OrionDesk.UI.Windows
                 }
             }
 
-            SavePosition();
+            // 防抖保存，避免 resize 过程中每像素同步写盘
+            _saveTimer?.Stop();
+            _saveTimer?.Start();
         }
 
         /// <summary>
@@ -1102,6 +1109,7 @@ namespace OrionDesk.UI.Windows
         /// </summary>
         public void SetVisible(bool visible)
         {
+            _intentionallyHidden = !visible;
             if (visible)
             {
                 Show();
@@ -1262,7 +1270,12 @@ namespace OrionDesk.UI.Windows
 
         protected override void OnClosed(EventArgs e)
         {
-            _saveTimer?.Stop();
+            // 冲刷防抖中的保存，避免关闭前 500ms 内的位置/尺寸变更丢失
+            if (_saveTimer is { IsEnabled: true })
+            {
+                _saveTimer.Stop();
+                SavePosition();
+            }
             _saveTimer = null;
             _workerWCheckTimer?.Stop();
             _workerWCheckTimer = null;

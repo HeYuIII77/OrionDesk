@@ -1,4 +1,4 @@
-<local:BaseWidgetWindow x:Class="OrionDesk.UI.Windows.FolderWidget"
+﻿<local:BaseWidgetWindow x:Class="OrionDesk.UI.Windows.FolderWidget"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:OrionDesk.UI.Windows"
@@ -16,7 +16,7 @@
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Foreground" Value="White"/>
-            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="Padding" Value="0,2"/>
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
@@ -59,7 +59,7 @@
                                         <ToggleButton.Template>
                                             <ControlTemplate TargetType="ToggleButton">
                                                 <TextBlock x:Name="Arrow" Text="▶" FontSize="9"
-                                                           Foreground="#88FFFFFF" VerticalAlignment="Center"
+                                                           Foreground="#FF8B909C" VerticalAlignment="Center"
                                                            HorizontalAlignment="Center" RenderTransformOrigin="0.5,0.5">
                                                     <TextBlock.RenderTransform>
                                                         <RotateTransform Angle="0"/>
@@ -117,7 +117,7 @@
         <Style x:Key="SearchBoxStyle" TargetType="TextBox">
             <Setter Property="Background" Value="#22FFFFFF"/>
             <Setter Property="Foreground" Value="White"/>
-            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="Padding" Value="8,5"/>
             <Setter Property="BorderThickness" Value="0"/>
@@ -162,7 +162,7 @@
                         Click="Lock_Click" ToolTip="锁定"/>
                 <TextBlock x:Name="FolderPathText"
                            HorizontalAlignment="Center" VerticalAlignment="Center"
-                           Foreground="#88FFFFFF" FontSize="11" FontFamily="Segoe UI"
+                           Foreground="#FF8B909C" FontSize="11" FontFamily="Segoe UI, Microsoft YaHei UI"
                            Text="拖入文件夹路径开始"/>
                 <Button x:Name="RefreshButton" Content="🔄"
                         HorizontalAlignment="Right" VerticalAlignment="Center"
@@ -185,7 +185,7 @@
                          LostFocus="SearchBox_LostFocus"
                          KeyDown="SearchBox_KeyDown"/>
                 <TextBlock x:Name="SearchPlaceholder" Text="🔍 搜索文件..."
-                           Foreground="#55FFFFFF" FontSize="12" FontFamily="Segoe UI"
+                           Foreground="#FF5D626E" FontSize="12" FontFamily="Segoe UI, Microsoft YaHei UI"
                            IsHitTestVisible="False"
                            VerticalAlignment="Center" Margin="9,0,0,0"/>
 
@@ -193,7 +193,7 @@
                 <StackPanel x:Name="SearchBusyPanel" Grid.Column="1" Orientation="Horizontal"
                             VerticalAlignment="Center" Visibility="Collapsed" Margin="4,0,0,0">
                     <TextBlock x:Name="SearchStatusText" Text="搜索中…"
-                               Foreground="#88FFFFFF" FontSize="10" FontFamily="Segoe UI"
+                               Foreground="#FF8B909C" FontSize="10" FontFamily="Segoe UI, Microsoft YaHei UI"
                                VerticalAlignment="Center" Margin="0,0,4,0"/>
                     <Grid Width="14" Height="14" VerticalAlignment="Center">
                         <Grid.RenderTransform>

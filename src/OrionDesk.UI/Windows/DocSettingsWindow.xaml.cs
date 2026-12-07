@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using OrionDesk.UI.Theme;
 
 namespace OrionDesk.UI.Windows
 {
@@ -14,6 +15,7 @@ namespace OrionDesk.UI.Windows
         public DocSettingsWindow(string currentPath, string title = "文档中心设置", string pathLabel = "文档目录")
         {
             InitializeComponent();
+            WindowTheme.ApplyDarkTitleBar(this);
             Topmost = true;
             Title = title;
             TitleText.Text = title;
@@ -46,13 +48,13 @@ namespace OrionDesk.UI.Windows
 
             if (string.IsNullOrEmpty(path))
             {
-                System.Windows.MessageBox.Show($"请选择{PathLabel.Text}。", "提示", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+                DarkMessageBox.Show($"请选择{PathLabel.Text}。", "提示", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
                 return;
             }
 
             if (!Directory.Exists(path))
             {
-                System.Windows.MessageBox.Show("目录不存在，请选择有效的目录。", "提示", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+                DarkMessageBox.Show("目录不存在，请选择有效的目录。", "提示", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
                 return;
             }
 

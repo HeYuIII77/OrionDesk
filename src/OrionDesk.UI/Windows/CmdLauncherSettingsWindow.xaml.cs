@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Windows;
+using OrionDesk.UI.Theme;
 
 namespace OrionDesk.UI.Windows
 {
@@ -16,6 +17,7 @@ namespace OrionDesk.UI.Windows
         public CmdLauncherSettingsWindow(string name, string icon, string command, string workDir)
         {
             InitializeComponent();
+            WindowTheme.ApplyDarkTitleBar(this);
             Topmost = true;
             NameBox.Text = name;
             IconBox.Text = icon;
@@ -27,7 +29,7 @@ namespace OrionDesk.UI.Windows
         {
             if (string.IsNullOrWhiteSpace(NameBox.Text))
             {
-                System.Windows.MessageBox.Show("请输入显示名称", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                DarkMessageBox.Show("请输入显示名称", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
                 NameBox.Focus();
                 return;
             }
@@ -36,7 +38,7 @@ namespace OrionDesk.UI.Windows
                 .Any(l => !string.IsNullOrWhiteSpace(l));
             if (!hasCommand)
             {
-                System.Windows.MessageBox.Show("请输入至少一条命令", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+                DarkMessageBox.Show("请输入至少一条命令", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
                 CommandBox.Focus();
                 return;
             }

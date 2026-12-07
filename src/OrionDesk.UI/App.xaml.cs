@@ -2,6 +2,7 @@ using System.Configuration;
 using System.Data;
 using System.Diagnostics;
 using System.Threading;
+using OrionDesk.UI.Theme;
 
 namespace OrionDesk.UI;
 
@@ -21,7 +22,7 @@ public partial class App : System.Windows.Application
         if (!createdNew)
         {
             // 已经有一个实例在运行
-            System.Windows.MessageBox.Show("OrionDesk 已经在运行中。\n请检查系统托盘图标。",
+            DarkMessageBox.Show("OrionDesk 已经在运行中。\n请检查系统托盘图标。",
                 "提示", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
             Current.Shutdown();
             return;

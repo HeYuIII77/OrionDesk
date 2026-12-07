@@ -32,7 +32,7 @@ namespace OrionDesk.UI.Windows
             // 初始化定时器
             _timer = new DispatcherTimer
             {
-                Interval = TimeSpan.FromMilliseconds(_settings.RefreshInterval)
+                Interval = TimeSpan.FromMilliseconds(Math.Max(500, _settings.RefreshInterval))
             };
             _timer.Tick += Timer_Tick;
 
@@ -58,7 +58,7 @@ namespace OrionDesk.UI.Windows
                 settings.ShowMemory = ToBool(showMemory, true);
 
             if (config.Settings.TryGetValue("refreshInterval", out var interval))
-                settings.RefreshInterval = ToInt(interval, 3);
+                settings.RefreshInterval = ToInt(interval, 2000);
 
             // 加载磁盘列表
             if (config.Settings.TryGetValue("drives", out var drivesObj) && drivesObj is System.Text.Json.JsonElement drivesElement)

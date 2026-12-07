@@ -1,4 +1,4 @@
-<Window x:Class="OrionDesk.UI.Windows.DiagnosticsWindow"
+﻿<Window x:Class="OrionDesk.UI.Windows.DiagnosticsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="OrionDesk 诊断监控"
@@ -6,9 +6,9 @@
         MinWidth="480" MinHeight="400"
         WindowStartupLocation="CenterScreen"
         ResizeMode="CanResizeWithGrip"
-        Background="#FF1E1E21"
+        Background="#FF17181C"
         Foreground="White"
-        FontFamily="Segoe UI">
+        FontFamily="Segoe UI, Microsoft YaHei UI">
     <Window.Resources>
         <!-- 分组标题 -->
         <Style x:Key="SectionTitle" TargetType="TextBlock">
@@ -20,7 +20,7 @@
 
         <!-- 指标标签 -->
         <Style x:Key="MetricLabel" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#88FFFFFF"/>
+            <Setter Property="Foreground" Value="#FF8B909C"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="MinWidth" Value="95"/>
@@ -48,7 +48,7 @@
                 <Grid>
                     <TextBlock Text="📊 当前快照" Style="{StaticResource SectionTitle}"/>
                     <TextBlock x:Name="TimestampText" Text=""
-                               Foreground="#88FFFFFF" FontSize="11"
+                               Foreground="#FF8B909C" FontSize="11"
                                HorizontalAlignment="Right" VerticalAlignment="Center"/>
                 </Grid>
 
@@ -123,7 +123,7 @@
                 <Grid Grid.Row="0">
                     <TextBlock Text="📈 趋势历史" Style="{StaticResource SectionTitle}"/>
                     <TextBlock x:Name="HistoryCountText" Text=""
-                               Foreground="#88FFFFFF" FontSize="11"
+                               Foreground="#FF8B909C" FontSize="11"
                                HorizontalAlignment="Right" VerticalAlignment="Center"/>
                 </Grid>
 
@@ -141,13 +141,13 @@
                                 <ColumnDefinition Width="50"/>
                                 <ColumnDefinition Width="40"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="时间" Foreground="#88FFFFFF" FontSize="11" FontWeight="SemiBold"/>
-                            <TextBlock Grid.Column="1" Text="内存MB" Foreground="#88FFFFFF" FontSize="11" FontWeight="SemiBold"/>
-                            <TextBlock Grid.Column="2" Text="堆MB" Foreground="#88FFFFFF" FontSize="11" FontWeight="SemiBold"/>
-                            <TextBlock Grid.Column="3" Text="GDI" Foreground="#88FFFFFF" FontSize="11" FontWeight="SemiBold"/>
-                            <TextBlock Grid.Column="4" Text="USER" Foreground="#88FFFFFF" FontSize="11" FontWeight="SemiBold"/>
-                            <TextBlock Grid.Column="5" Text="句柄" Foreground="#88FFFFFF" FontSize="11" FontWeight="SemiBold"/>
-                            <TextBlock Grid.Column="6" Text="线程" Foreground="#88FFFFFF" FontSize="11" FontWeight="SemiBold"/>
+                            <TextBlock Grid.Column="0" Text="时间" Foreground="#FF8B909C" FontSize="11" FontWeight="SemiBold"/>
+                            <TextBlock Grid.Column="1" Text="内存MB" Foreground="#FF8B909C" FontSize="11" FontWeight="SemiBold"/>
+                            <TextBlock Grid.Column="2" Text="堆MB" Foreground="#FF8B909C" FontSize="11" FontWeight="SemiBold"/>
+                            <TextBlock Grid.Column="3" Text="GDI" Foreground="#FF8B909C" FontSize="11" FontWeight="SemiBold"/>
+                            <TextBlock Grid.Column="4" Text="USER" Foreground="#FF8B909C" FontSize="11" FontWeight="SemiBold"/>
+                            <TextBlock Grid.Column="5" Text="句柄" Foreground="#FF8B909C" FontSize="11" FontWeight="SemiBold"/>
+                            <TextBlock Grid.Column="6" Text="线程" Foreground="#FF8B909C" FontSize="11" FontWeight="SemiBold"/>
                         </Grid>
 
                         <!-- 数据行容器 -->
