@@ -32,14 +32,10 @@ namespace OrionDesk.UI.Windows
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 
         [DllImport("user32.dll")]
-        private static extern int MapWindowPoints(IntPtr hWndFrom, IntPtr hWndTo, ref POINT lpPoints, uint cPoints);
+        private static extern int GetSystemMetrics(int nIndex);
 
-        [StructLayout(LayoutKind.Sequential)]
-        private struct POINT
-        {
-            public int X;
-            public int Y;
-        }
+        private const int SM_CXVIRTUALSCREEN = 78;
+        private const int SM_CYVIRTUALSCREEN = 79;
 
         [DllImport("user32.dll")]
         private static extern int SendMessageTimeout(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam, uint fuFlags, uint uTimeout, out IntPtr lpdwResult);
@@ -140,10 +136,33 @@ namespace OrionDesk.UI.Windows
         private const uint WM_SPAWN_WORKERW = 0x052C;
         private const uint WM_DROPFILES = 0x0233;
         private const uint WM_WINDOWPOSCHANGING = 0x0046;
+        private const uint WM_SYSCOMMAND = 0x0112;
+        private const uint WM_SIZE = 0x0005;
+        private const uint WM_ACTIVATEAPP = 0x001C;
+        private const long SC_MINIMIZE = 0xF020;
+        private const long SIZE_MINIMIZED = 1;
+        // 最小化时窗口被移到的停泊位置
+        private const int MinimizedParkingCoord = -32000;
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        // 系统前台窗口监听（本应用几乎不进前台，WM_ACTIVATEAPP 收不到，必须挂全局钩子）
+        private delegate void WinEventDelegate(IntPtr hWinEventHook, uint eventType, IntPtr hwnd,
+            int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SetWinEventHook(uint eventMin, uint eventMax, IntPtr hmodWinEventProc,
+            WinEventDelegate lpfnWinEventProc, uint idProcess, uint idThread, uint dwFlags);
+
+        private const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
+        private static WinEventDelegate? _fgHookProc;   // 防止被 GC 回收
+        private static IntPtr _fgHook = IntPtr.Zero;
         private const int SW_SHOWNOACTIVATE = 4;
         private const int SW_RESTORE = 9;
         private const int SW_HIDE = 0;
         private const uint GW_HWNDNEXT = 2;
+        private const uint GW_HWNDPREV = 3;
         private const uint SWP_HIDEWINDOW = 0x0080;
 
         [StructLayout(LayoutKind.Sequential)]
@@ -294,9 +313,13 @@ namespace OrionDesk.UI.Windows
             // 不使用 DropShadowEffect（会导致窗口视觉偏移）
             // 阴影由各组件 XAML 中的 Border 自行处理
 
-            // 初始位置和大小
-            Left = config.Position.X;
-            Top = config.Position.Y;
+            // 初始位置和大小（钳回可见区域：坏配置也不能把组件放到屏幕外）
+            double vsLeft = SystemParameters.VirtualScreenLeft;
+            double vsTop = SystemParameters.VirtualScreenTop;
+            double vsRight = vsLeft + SystemParameters.VirtualScreenWidth;
+            double vsBottom = vsTop + SystemParameters.VirtualScreenHeight;
+            Left = Math.Min(Math.Max(config.Position.X, vsLeft - config.Position.Width + 80), vsRight - 80);
+            Top = Math.Min(Math.Max(config.Position.Y, vsTop - config.Position.Height + 80), vsBottom - 80);
             Width = config.Position.Width;
             Height = config.Position.Height;
 
@@ -331,6 +354,7 @@ namespace OrionDesk.UI.Windows
             {
                 Interval = TimeSpan.FromSeconds(30)
             };
+            EnsureForegroundHook();
             _workerWCheckTimer.Tick += (s, e) =>
             {
                 // 置顶模式下不检查、不拉回桌面层（桌面球主动提升的状态）
@@ -472,6 +496,39 @@ namespace OrionDesk.UI.Windows
                     handled = true;
                     return IntPtr.Zero;
                 }
+
+                // 取消最小化：最小化会把窗口移到停泊位 (-32000,-32000)，强制原地不动
+                if (wp.x <= MinimizedParkingCoord && wp.y <= MinimizedParkingCoord)
+                {
+                    wp.flags |= SWP_NOMOVE | SWP_NOSIZE;
+                    wp.flags |= 0x0040; // SWP_SHOWWINDOW
+                    Marshal.StructureToPtr(wp, lParam, true);
+                    handled = true;
+                    return IntPtr.Zero;
+                }
+            }
+
+            // 吞掉最小化命令（Win+D / 系统菜单 / 任务栏）
+            if ((uint)msg == WM_SYSCOMMAND && !_intentionallyHidden &&
+                (wParam.ToInt64() & 0xFFF0) == SC_MINIMIZE)
+            {
+                handled = true;
+                return IntPtr.Zero;
+            }
+
+            // 兜底：仍被最小化（如资源管理器重启时的批量操作），立即恢复
+            if ((uint)msg == WM_SIZE && wParam.ToInt64() == SIZE_MINIMIZED && !_intentionallyHidden)
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    try { ShowWindow(new WindowInteropHelper(this).Handle, SW_RESTORE); } catch { }
+                }));
+            }
+
+            // 前台应用切换：重排组件层级（看桌面时置顶显示，应用激活时退到其下）
+            if ((uint)msg == WM_ACTIVATEAPP && !_intentionallyHidden)
+            {
+                ScheduleZOrderReconcile();
             }
 
             // 文件拖放处理
@@ -576,10 +633,6 @@ namespace OrionDesk.UI.Windows
                 return;
             }
 
-            GetWindowRect(hwnd, out var rect);
-            int pixelX = rect.Left;
-            int pixelY = rect.Top;
-
             // 4. SetParent：先试当前目标，失败则试 WS_CHILD / Progman
             if (!TrySetParent(hwnd, _workerWHandle))
             {
@@ -592,37 +645,113 @@ namespace OrionDesk.UI.Windows
                 }
             }
 
-            // SetParent 后窗口变为父窗口的子窗口，SetWindowPos 的坐标是父窗口客户区坐标。
-            // 必须把屏幕坐标换算过去，否则父窗口原点不在 (0,0) 时所有组件都会整体偏移
-            var pt = new POINT { X = pixelX, Y = pixelY };
-            MapWindowPoints(IntPtr.Zero, _workerWHandle, ref pt, 1);
-
+            // 挂载只调整父子关系和 z-order，绝不改写窗口坐标。
+            // GetWindowRect→坐标换算→SetWindowPos→WPF Left 每轮在高 DPI 下都会产生
+            // 截断/语义偏差，被保存回配置后逐次放大，组件最终漂出屏幕外。
+            // WorkerW/Progman 原点都是 (0,0)，SetParent 保持数值坐标即保持屏幕位置。
             if (GetParent(hwnd) == _workerWHandle && _workerWHandle != IntPtr.Zero)
             {
                 ClearTopmostStyle(hwnd);
                 // WorkerW 壁纸层：压到底；Progman 回退：放到顶（图标之上），仍随 Progman 在应用之下
                 var insertAfter = _attachedToProgman ? HWND_TOP : HWND_BOTTOM;
-                SetWindowPos(hwnd, insertAfter, pt.X, pt.Y, 0, 0,
-                    SWP_NOACTIVATE | SWP_NOSIZE | SWP_SHOWWINDOW);
-                SyncWpfPosition(hwnd, pt.X, pt.Y);
+                SetWindowPos(hwnd, insertAfter, 0, 0, 0, 0,
+                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
             }
             else
             {
-                // 最后手段：顶层窗口，插到桌面父窗口之后
+                // 最后手段：保持顶层窗口（同样不改坐标），层级交给动态调和
                 ClearTopmostStyle(hwnd);
-                if (_workerWHandle != IntPtr.Zero)
-                {
-                    SetWindowPos(hwnd, _workerWHandle, pt.X, pt.Y, 0, 0,
-                        SWP_NOACTIVATE | SWP_NOSIZE | SWP_SHOWWINDOW);
-                }
-                else
-                {
-                    SetWindowPos(hwnd, HWND_BOTTOM, pt.X, pt.Y, 0, 0,
-                        SWP_NOACTIVATE | SWP_NOSIZE | SWP_SHOWWINDOW);
-                }
-                SyncWpfPosition(hwnd, pt.X, pt.Y);
+                ReconcileZOrder();
                 LogAttachFail($"SetParent 失败 parent={GetParent(hwnd)} target={_workerWHandle}");
             }
+        }
+
+        // Z 序调和防抖（前台切换事件可能连发）
+        private static bool _zReconcileQueued;
+        private static readonly object _zReconcileLock = new object();
+
+        /// <summary>
+        /// 挂系统前台监听：任何前台窗口变化（含 Win+D 切到桌面）都会触发层级调和
+        /// </summary>
+        private static void EnsureForegroundHook()
+        {
+            if (_fgHook != IntPtr.Zero) return;
+            _fgHookProc = (hook, type, hwnd, idObj, idChild, thread, time) =>
+            {
+                var app = System.Windows.Application.Current;
+                if (app == null) return;
+                app.Dispatcher.BeginInvoke(new Action(ReconcileWidgetsZOrder),
+                    System.Windows.Threading.DispatcherPriority.Background);
+            };
+            _fgHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND,
+                IntPtr.Zero, _fgHookProc, 0, 0, 0 /*WINEVENT_OUTOFCONTEXT*/);
+        }
+
+        /// <summary>
+        /// 合并一批前台切换事件，统一调和一次层级
+        /// </summary>
+        private void ScheduleZOrderReconcile()
+        {
+            lock (_zReconcileLock)
+            {
+                if (_zReconcileQueued) return;
+                _zReconcileQueued = true;
+            }
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                lock (_zReconcileLock) { _zReconcileQueued = false; }
+                ReconcileWidgetsZOrder();
+            }), System.Windows.Threading.DispatcherPriority.Background);
+        }
+
+        private static void ReconcileWidgetsZOrder()
+        {
+            BaseWidgetWindow[] snapshot;
+            lock (_allWidgetsLock) { snapshot = _allWidgets.ToArray(); }
+            foreach (var w in snapshot) w.ReconcileZOrder();
+        }
+
+        /// <summary>
+        /// 组件层级动态调和：
+        /// 桌面前台（Win+D/看桌面）→ 组件置顶（TOPMOST），保证"组件留在桌面之上"；
+        /// 应用前台 → 组件退到该应用之下，不遮挡工作窗口。
+        /// 本系统禁止跨进程 SetParent（无法挂入 Progman/WorkerW），这是可行的等效行为。
+        /// </summary>
+        private void ReconcileZOrder()
+        {
+            if (KeepTopmost || IsAppClosing) return;
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;
+
+            var fg = GetForegroundWindow();
+            bool desktopInFront = fg == IntPtr.Zero
+                || fg == hwnd
+                || IsShellWindow(fg)
+                || GetParent(fg) == _workerWHandle;
+
+            if (desktopInFront)
+            {
+                // 置顶才能稳定压过壁纸合成层（普通 HWND_TOP 仍会被壁纸盖住）
+                var ex = GetWindowLong(hwnd, GWL_EXSTYLE);
+                SetWindowLong(hwnd, GWL_EXSTYLE, ex | WS_EX_TOPMOST);
+                SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+            }
+            else
+            {
+                ClearTopmostStyle(hwnd);
+                SetWindowPos(hwnd, fg, 0, 0, 0, 0,
+                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+            }
+        }
+
+        private static bool IsShellWindow(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return false;
+            var cls = new System.Text.StringBuilder(64);
+            GetClassName(hwnd, cls, cls.Capacity);
+            var c = cls.ToString();
+            return c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd";
         }
 
         /// <summary>
@@ -705,20 +834,8 @@ namespace OrionDesk.UI.Windows
 
             ClearTopmostStyle(hwnd);
 
-            if (_workerWHandle == IntPtr.Zero || !IsWindow(_workerWHandle)) return;
-
-            var insertAfter = _attachedToProgman ? HWND_TOP : HWND_BOTTOM;
-
-            if (GetParent(hwnd) == _workerWHandle)
-            {
-                SetWindowPos(hwnd, insertAfter, 0, 0, 0, 0,
-                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
-                return;
-            }
-
-            // 顶层 fallback：插到桌面父窗口之后（其上方、应用之下）
-            SetWindowPos(hwnd, _workerWHandle, 0, 0, 0, 0,
-                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE);
+            // 统一交给动态层级调和（桌面前景→置顶可见；应用前景→退到其下）
+            ReconcileZOrder();
         }
 
         /// <summary>
@@ -863,8 +980,10 @@ namespace OrionDesk.UI.Windows
         }
 
         /// <summary>
-        /// 壁纸层 WorkerW：顶层窗口、且不含 SHELLDLL_DefView。
-        /// Progman 的子 WorkerW 通常无法 SetParent，必须排除。
+        /// 壁纸层 WorkerW：顶层窗口、不含 SHELLDLL_DefView、且接近全屏。
+        /// Progman 的子 WorkerW 通常无法 SetParent，必须排除；
+        /// 0x052C 残留的陈旧小 WorkerW（百来像素）也必须排除——
+        /// 挂到/排在它们下面会让组件位于壁纸层之下，可见标志为真却看不见。
         /// </summary>
         private static bool IsWallpaperWorkerW(IntPtr workerW)
         {
@@ -873,7 +992,14 @@ namespace OrionDesk.UI.Windows
             if (GetParent(workerW) != IntPtr.Zero) return false;
             // 含 DefView 的是图标层
             var defView = FindWindowEx(workerW, IntPtr.Zero, "SHELLDLL_DefView", null);
-            return defView == IntPtr.Zero;
+            if (defView != IntPtr.Zero) return false;
+            // 面积必须接近虚拟屏幕（排除陈旧小窗口）
+            if (!GetWindowRect(workerW, out var r)) return false;
+            long w = r.Right - r.Left;
+            long h = r.Bottom - r.Top;
+            long sw = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+            long sh = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+            return sw > 0 && sh > 0 && w * h >= sw * sh / 2;
         }
 
         private void LogWorkerWMiss(string reason)
@@ -1112,8 +1238,14 @@ namespace OrionDesk.UI.Windows
             // 恢复期间不保存，防止覆盖不完整配置
             if (_widgetManager.IsRestoring) return;
 
-            _config.Position.X = Left;
-            _config.Position.Y = Top;
+            // 钳回可见区域再持久化：屏幕外坐标一旦落盘会随每次启动继续放大，
+            // 导致组件越漂越远直至完全不可见
+            double vsLeft = SystemParameters.VirtualScreenLeft;
+            double vsTop = SystemParameters.VirtualScreenTop;
+            double vsRight = vsLeft + SystemParameters.VirtualScreenWidth;
+            double vsBottom = vsTop + SystemParameters.VirtualScreenHeight;
+            _config.Position.X = Math.Min(Math.Max(Left, vsLeft - Width + 80), vsRight - 80);
+            _config.Position.Y = Math.Min(Math.Max(Top, vsTop - Height + 80), vsBottom - 80);
             _config.Position.Width = Width;
             _config.Position.Height = Height;
 
